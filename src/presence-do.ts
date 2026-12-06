@@ -1,12 +1,14 @@
 import { artStore, resolveArt, type Art, type ArtSource } from "./art.ts";
 import { coverOptions, secret, settingsPrint, sourceList, type Settings } from "./config.ts";
-import { USERNAME_RE, fetchNowPlaying, type SourceResult } from "./lastfm.ts";
+import { FactsMemo } from "./facts.ts";
+import type { SourceResult } from "./lastfm.ts";
 import type { NowPlaying, Track } from "./model.ts";
 import { endedAt, settle } from "./presence.ts";
+import { isValidUser, providerName, providerOf, providerReady, readNowPlaying, refreshWeekFor, weekKeys } from "./source.ts";
 import { fetchMood, fetchTrackInfo, type Mood, type TrackInfo } from "./mood.ts";
 import { durableStore, sweepExpired } from "./store.ts";
 import { hash } from "./util.ts";
-import { localDay, refreshWeek, zoneOf, type DayCounts, type WeekStats } from "./week.ts";
+import { localDay, zoneOf, type DayCounts, type WeekStats } from "./week.ts";
 
 /** What a card needs, kept ready by the presence object so a card request never waits on Last.fm or a lookup. */
 export interface Snapshot {
@@ -53,6 +55,8 @@ const KEEP_LAST_GOOD_MS = 120_000;
  * otherwise poll forever and eat the free quota. Any later request starts the loop again.
  */
 const ORPHAN_AFTER_MS = 15 * 60_000;
+/** A new song's card waits this long for its length and mood (without Last.fm, from MusicBrainz) before it is shown without them. */
+const FACTS_WAIT_MS = 2_500;
 /** On a track change, wait this long for the cover before showing the new song without it (filled in after). */
 const COVER_WAIT_MS = 1_500;
 /** The week on the idle card is worked out again after this long, and at once when the listener's date changes. */
@@ -86,6 +90,8 @@ export class Presence {
   // The week's figures, loaded from storage once; `weekBusy` keeps one refresh running at a time.
   private week: WeekStats | null | undefined;
   private weekBusy = false;
+  // The facts of the song in play when there is no Last.fm to ask (see src/facts.ts).
+  private readonly facts = new FactsMemo();
   private weekFailedAt = 0;
   // What the last poll reported to the trace log, so only a change is written (readable with `wrangler tail`).
   private traced = "";
@@ -100,7 +106,7 @@ export class Presence {
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const user = url.searchParams.get("user")?.trim() ?? "";
-    if (!USERNAME_RE.test(user)) return new Response("bad user", { status: 400 });
+    if (!isValidUser(this.env, user)) return new Response("bad user", { status: 400 });
     this.touchedAt = Date.now();
     const kick = url.pathname === "/kick";
     // The cron's kick always checks the alarm for real, so a loop that died while the object stayed alive restarts.
@@ -202,7 +208,8 @@ export class Presence {
    * Works out the week for the idle card in the background (never in the way of a poll or a card request): when there is none
    * yet, when it is an hour old, or when the listener's date has turned over. A failed attempt waits a few minutes before the next.
    */
-  private refreshWeekSoon(user: string, key: string, nowMs: number): void {
+  private refreshWeekSoon(user: string, nowMs: number): void {
+    const keys = weekKeys(this.env);
     const tz = zoneOf(this.env.TIMEZONE);
     const w = this.week;
     const current = w && w.day === localDay(nowMs, tz) && nowMs - w.at < WEEK_EVERY_MS;
@@ -210,15 +217,15 @@ export class Presence {
     this.weekBusy = true;
     const job = (async () => {
       try {
-        const kept = (await this.state.storage.get<DayCounts>("days")) ?? {};
-        const out = await refreshWeek(kept, user, key, tz, Date.now());
+        const kept = (await this.state.storage.get<DayCounts>(keys.days)) ?? {};
+        const out = await refreshWeekFor(this.env, kept, user, tz, Date.now());
         if (!out) {
           this.weekFailedAt = Date.now();
           return;
         }
         this.week = out.week;
-        await this.state.storage.put("days", out.days);
-        await this.state.storage.put("week", out.week);
+        await this.state.storage.put(keys.days, out.days);
+        await this.state.storage.put(keys.week, out.week);
         // The card shows it from the next request on; the saved snapshot carries it too, so a restart keeps it.
         if (this.snap) {
           this.snap = { ...this.snap, week: out.week };
@@ -238,7 +245,7 @@ export class Presence {
     const line = `${raw.status}/${shown.status} ${trackId(raw.track)} at=${raw.track.playedAt ?? "-"} shown=${shown.track.playedAt ?? "-"}`;
     if (line === this.traced) return;
     this.traced = line;
-    console.log(`lastfm ${raw.status} -> card ${shown.status}: ${raw.track.artist} - ${raw.track.title}, scrobbled ${raw.track.playedAt === null ? "-" : `${nowS - raw.track.playedAt}s ago`}, shown ${shown.track.playedAt === null ? "-" : `${nowS - shown.track.playedAt}s ago`}, length ${len}s`);
+    console.log(`${providerName(this.env).toLowerCase()} ${raw.status} -> card ${shown.status}: ${raw.track.artist} - ${raw.track.title}, scrobbled ${raw.track.playedAt === null ? "-" : `${nowS - raw.track.playedAt}s ago`}, shown ${shown.track.playedAt === null ? "-" : `${nowS - shown.track.playedAt}s ago`}, length ${len}s`);
   }
 
   /** One poll at a time: a card request arriving mid-poll waits for that poll instead of starting another. */
@@ -251,13 +258,22 @@ export class Presence {
 
   private async poll(): Promise<void> {
     const user = this.user ?? (await this.state.storage.get<string>("user"));
-    const key = secret(this.env, "LASTFM_API_KEY");
-    if (!user || !key) return;
+    if (!user || !providerReady(this.env)) return;
+    // The Last.fm key, or null for any other provider. Last.fm answers mood, length and the listener's play count from its own
+    // catalogue; without it the length and mood are found on MusicBrainz and Apple (see src/facts.ts) and there is no play count
+    // (no service gives one per song for a listener), so the card simply leaves that line out.
+    const key = providerOf(this.env) === "lastfm" ? secret(this.env, "LASTFM_API_KEY") ?? "" : null;
+    const askFacts = (t: Track) => this.facts.get(String(trackId(t)), t, Date.now(), FACTS_WAIT_MS);
+    const askInfo = async (t: Track): Promise<TrackInfo> => (key === null ? { len: (await askFacts(t))?.len ?? 0, plays: 0 } : fetchTrackInfo(t, user, key));
+    const askMood = async (t: Track): Promise<Mood> => (key === null ? (await askFacts(t))?.mood ?? "steady" : fetchMood(t, key));
+    // What Last.fm said about a song is kept for as long as the song is the same. The other facts can arrive late or in part, so
+    // they are read from the memo every poll (a lookup that has finished costs nothing).
+    const keepPrev = key !== null;
     const prev = this.snap ?? (await this.state.storage.get<Snapshot>("snap")) ?? null;
     const nowMs = Date.now();
 
-    let res = await fetchNowPlaying(user, key);
-    if (!res.ok && res.reason === "upstream") res = await fetchNowPlaying(user, key);
+    let res = await readNowPlaying(this.env, user);
+    if (!res.ok && res.reason === "upstream") res = await readNowPlaying(this.env, user);
     if (!res.ok) {
       // A hiccup should not blank the card: keep the last good state briefly, then admit the outage.
       if (prev?.ok && res.reason !== "not_found" && res.reason !== "empty" && nowMs - prev.checkedAt < KEEP_LAST_GOOD_MS) return;
@@ -276,25 +292,25 @@ export class Presence {
     let early: TrackInfo | undefined;
     if (!seenBefore && res.data.status === "idle" && res.data.track.playedAt) {
       const id = trackId(res.data.track);
-      if (this.asked?.id !== id) this.asked = { id, info: await fetchTrackInfo(res.data.track, user, key) };
+      if (this.asked?.id !== id) this.asked = { id, info: await askInfo(res.data.track) };
       early = this.asked.info;
       length = early.len;
     }
     const nowS = Math.floor(nowMs / 1000);
-    const settled = await settle(store, res.data, nowS, length);
+    const settled = await settle(store, res.data, nowS, length, key === null);
     // "Played N min ago" counts from when the song ended, when its length is known, not from when it started (only for the song Last.fm
     // itself named: one we watched play keeps the moment it was last seen).
     const np = trackId(settled.track) === trackId(res.data.track) ? endedAt(settled, length, nowS) : settled;
     const same = !!prev?.np && trackId(prev.np.track) === trackId(np.track);
     let { art, source, tried } = same && prev ? prev : { art: null as Art | null, source: "pending" as ArtSource, tried: [] as string[] };
     // The song's mood, read from its tags once per track alongside the cover (a day-cached Last.fm call).
-    const moodLookup = same && prev?.mood ? Promise.resolve(prev.mood) : fetchMood(np.track, key);
+    const moodLookup = keepPrev && same && prev?.mood ? Promise.resolve(prev.mood) : askMood(np.track);
     // The song's length (for the stuck check: a long mix is not called finished after 20 minutes) and the listener's play count,
     // once per track, and again when the song finishes, since the play has been scrobbled by then and the count has moved.
     const finishing = prev?.np?.status === "playing" && np.status === "idle";
     const infoLookup: Promise<TrackInfo> = early && trackId(np.track) === trackId(res.data.track)
       ? Promise.resolve(early)
-      : same && prev?.len !== undefined && prev.plays !== undefined && !finishing ? Promise.resolve({ len: prev.len, plays: prev.plays }) : fetchTrackInfo(np.track, user, key);
+      : keepPrev && same && prev?.len !== undefined && prev.plays !== undefined && !finishing ? Promise.resolve({ len: prev.len, plays: prev.plays }) : askInfo(np.track);
     let moodSoFar: Mood | undefined;
     void moodLookup.then((m) => (moodSoFar = m));
 
@@ -323,8 +339,8 @@ export class Presence {
     const { len, plays } = await infoLookup;
     // The count goes on the card of a song that is not playing (a playing one has its own line to show).
     const shown = np.status === "idle" && plays > 0 ? { ...np, track: { ...np.track, plays } } : np;
-    if (this.week === undefined) this.week = (await this.state.storage.get<WeekStats>("week")) ?? null;
-    if (np.status === "idle") this.refreshWeekSoon(user, key, nowMs);
+    if (this.week === undefined) this.week = (await this.state.storage.get<WeekStats>(weekKeys(this.env).week)) ?? null;
+    if (np.status === "idle") this.refreshWeekSoon(user, nowMs);
     this.trace(res.data, np, len, nowS);
     const next: Snapshot = { ok: true, np: shown, art, source, tried, mood, len, plays, ...(this.week ? { week: this.week } : {}), sources, checkedAt: nowMs, changedAt: same && prev ? prev.changedAt : nowMs };
     const changed = !prev || !same || prev.np?.status !== np.status || prev.art !== art || prev.ok !== true || !prev.np || prev.mood !== mood || prev.len !== len || prev.plays !== plays;

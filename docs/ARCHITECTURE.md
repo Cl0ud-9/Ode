@@ -9,12 +9,15 @@ src/
   serve/
     http.ts           SVG responses: cache headers, ETag, trace headers
     presence.ts       fast path: answer from the user's presence object
-    plain.ts          plain path: Last.fm on the spot, edge cache, stale fallback; the no-presence cron
-  presence-do.ts      the presence object (Durable Object): polls Last.fm, keeps the card's state ready
+    plain.ts          plain path: the music service on the spot, edge cache, stale fallback; the no-presence cron
+  presence-do.ts      the presence object (Durable Object): polls the music service, keeps the card's state ready
   presence.ts         settling: stuck "now playing" flags, Last.fm's momentary flips, songs scrobbled part-way through, loops
   mood.ts             a song's mood from its Last.fm tags
+  facts.ts            without Last.fm: a song's length and mood from MusicBrainz and Apple, kept per song, retried when MusicBrainz fails
   week.ts             plays per day for the last seven days and the streak, in the listener's timezone
   lastfm.ts           user.getRecentTracks and its normalisation
+  listenbrainz.ts     playing-now and the newest listen, normalised the same way; the listens the week is counted from
+  source.ts           which provider is in use (PROVIDER, else Last.fm when a key is set), and the one place that reads it
   art.ts              public surface of the cover code below
   art/
     resolve.ts        priority, parallel asking, per-track and per-source memory, back-off
@@ -29,7 +32,7 @@ src/
   render/             expressive, minimal, terminal, and shared pieces (wave, corners, motion)
   shapes.ts, util.ts  shapes, text measurement
   serve/theme.ts      GET /api/theme: the live card's palette and song, for the website
-  serve/go.ts         GET /api/go: a redirect from the card's link to the song it shows (Last.fm, or a search elsewhere)
+  serve/go.ts         GET /api/go: a redirect from the card's link to the song it shows (the song's page or a search for it, or the profile, on the provider's own site, or the Last.fm profile with `to=lastfm`)
   (index.ts also)     GET /api/key: the card's key and trace without drawing it, which the website polls
 site/                 the website, served as static assets (see "The website" below)
 test/                 unit and Worker integration tests
@@ -42,13 +45,13 @@ scripts/covers.ts     checks which of a user's songs get a cover, and from which
 `GET /api/now?user=...` ([src/index.ts](../src/index.ts)):
 
 1. Parameters are validated and reduced to a canonical form ([src/params.ts](../src/params.ts)); unknown parameters never change the cache key.
-2. **Tracked user** (in `LASTFM_USER`): one request to their presence object, which already holds the settled state and the cover, then a render ([src/serve/presence.ts](../src/serve/presence.ts)). About 70 ms on the server.
-3. **Anyone else**, or a tracked user whose object cannot answer: the plain path ([src/serve/plain.ts](../src/serve/plain.ts)). Edge cache (custom domains only: the Cache API does nothing on workers.dev), then one Last.fm call, settling and a cover lookup that may take 300 ms before the placeholder is drawn; the lookup finishes in the background.
+2. **Tracked user** (in `LISTEN_USER`, or its older name `LASTFM_USER`): one request to their presence object, which already holds the settled state and the cover, then a render ([src/serve/presence.ts](../src/serve/presence.ts)). About 70 ms on the server.
+3. **Anyone else**, or a tracked user whose object cannot answer: the plain path ([src/serve/plain.ts](../src/serve/plain.ts)). Edge cache (custom domains only: the Cache API does nothing on workers.dev), then one lookup (two requests to ListenBrainz, or one call to Last.fm), settling and a cover lookup that may take 300 ms before the placeholder is drawn; the lookup finishes in the background.
 4. Every response is a card with status 200 (a designed error card beats a broken image), plus `X-Ode-State`, `X-Ode-Key` and `X-Ode-Poll`.
 
 ## The presence object
 
-[src/presence-do.ts](../src/presence-do.ts), one Durable Object per tracked user. Its alarm polls Last.fm every 5 s while playing, 8 s when idle and 10 s after two silent hours; the alarm handler returns at once and the poll runs in the background, because requests that arrived while it awaited Last.fm used to wait for it. On a track change it settles the state and resolves the cover straight away (waiting up to 1.5 s before showing the new song without it). The snapshot lives in memory and in the object's storage; a card request does no storage I/O at all. Last.fm drops the playing flag when a player scrobbles part-way through a song, and dates the scrobble from the song's start; so a scrobbled song of known length counts as playing until its length is up (its length is asked for once, when it first appears scrobbled), and a song watched playing for 30 seconds or more that Last.fm never lists stays the last played instead of an older scrobble. The poll logs one line (`wrangler tail`) whenever what Last.fm says or what the card shows changes.
+[src/presence-do.ts](../src/presence-do.ts), one Durable Object per tracked user. Its alarm polls the music service every 5 s while playing, 8 s when idle and 10 s after two silent hours; the alarm handler returns at once and the poll runs in the background, because requests that arrived while it awaited Last.fm used to wait for it. On a track change it settles the state and resolves the cover straight away (waiting up to 1.5 s before showing the new song without it). The snapshot lives in memory and in the object's storage; a card request does no storage I/O at all. Last.fm drops the playing flag when a player scrobbles part-way through a song, and dates the scrobble from the song's start; so a scrobbled song of known length counts as playing until its length is up (its length is asked for once, when it first appears scrobbled), and a song watched playing for 30 seconds or more that Last.fm never lists stays the last played instead of an older scrobble. The poll logs one line (`wrangler tail`) whenever what Last.fm says or what the card shows changes.
 
 - A late alarm never makes a card wait: a snapshot under 2 minutes old is answered at once and a poll catches up.
 - The cron kicks every tracked user each minute; it restarts a dead loop and carries a fingerprint of the secrets and the deployment's version (`version_metadata`), so `wrangler secret put` and new code both take effect within a minute: kept awake by its alarm, the object would otherwise keep running the code and secrets it started with. It restarts itself at most once per 10 minutes.
@@ -61,7 +64,7 @@ scripts/covers.ts     checks which of a user's songs get a cover, and from which
 
 1. A cover remembered for this track (30 days) is used at once.
 2. The cover that came with the scrobble gets a 700 ms head start.
-3. Otherwise Last.fm's catalogue (album.getInfo, track.getInfo with and without "(feat. X)", then album.search), Genius, iTunes and MusicBrainz are asked at the same time. A lower source is used only once every source above it has answered without a cover, and only the winner's image is downloaded and decoded. Then the scrobble's late cover.
+3. Otherwise Last.fm's catalogue (only when Last.fm is the provider: album.getInfo, track.getInfo with and without "(feat. X)", then album.search), Genius, iTunes and MusicBrainz are asked at the same time. A lower source is used only once every source above it has answered without a cover, and only the winner's image is downloaded and decoded. Then the scrobble's late cover.
 4. If all of them miss and `YOUTUBE_API_KEY` is set: the artist's "Topic" channels are found once (one channel search, 100 quota units, remembered for a week; up to three channels, since artists share names), the song is looked for in their uploads (1 unit per 50 songs), with one search inside the channel (100 units) for long catalogues. The cover is cut out of the art track's thumbnail; a frame whose side panels are not flat (a music video) is refused.
 
 YouTube's daily quota belongs to the owner, so only tracked users spend it ([src/config.ts](../src/config.ts) `coverOptions`); everyone gets Last.fm, Genius, iTunes and MusicBrainz. A source's "not there" is remembered for 10 minutes (YouTube: a day); a source that is throttled, times out or rejects our key is skipped for a minute and never remembered as a miss. Each source's misses carry a revision, bumped when it learns to find more, so old misses are retried at once.
@@ -115,8 +118,8 @@ The website ([site/](../site)) wears the colours of the song on the live card: i
 
 ## The card
 
-- **The wavy line** (`liveWave` in [src/render/common.ts](../src/render/common.ts)) is drawn only while a song plays, across the whole column. It is not a progress bar: Last.fm reports no position, and an estimate from when a song was first noticed was wrong for long songs, repeats and late detection. It is a dash along a longer sine, so both ends are round caps; two SMIL animations on one timeline shift the sine by a wavelength while moving the dash the same distance, so the crests travel and the ends stay put.
-- **Mood** ([src/mood.ts](../src/mood.ts)): on a track change the presence object reads the song's Last.fm tags (the artist's when the song has too few), and the ten strongest vote for calm, lively or intense; otherwise steady. `tempoFor` in [src/render/common.ts](../src/render/common.ts) turns it into the wave's speed and height, the equaliser's beat and the ring's turn. Plain-path cards stay steady (one more Last.fm call per request is not worth it there).
+- **The wavy line** (`liveWave` in [src/render/common.ts](../src/render/common.ts)) is drawn only while a song plays, across the whole column. It is not a progress bar: neither service reports a position, and an estimate from when a song was first noticed was wrong for long songs, repeats and late detection. It is a dash along a longer sine, so both ends are round caps; two SMIL animations on one timeline shift the sine by a wavelength while moving the dash the same distance, so the crests travel and the ends stay put.
+- **Mood** ([src/mood.ts](../src/mood.ts)): on a track change the presence object reads the song's Last.fm tags (the artist's when the song has too few; with ListenBrainz instead, MusicBrainz's tags for the song, then its artist's, then its genre on Apple Music, from [src/facts.ts](../src/facts.ts)), and the ten strongest vote for calm, lively or intense; otherwise steady. `tempoFor` in [src/render/common.ts](../src/render/common.ts) turns it into the wave's speed and height, the equaliser's beat and the ring's turn. Plain-path cards stay steady (one more Last.fm call per request is not worth it there).
 - **Living cover** (`livingCover`): while playing, a 28 s zoom between 1.02x and 1.08x with a drift that stays inside that margin, and an 11 s cycle in which a soft band of light crosses the cover. SMIL, applied inside the cover's clip so the outline never moves; reduced motion pins it.
 - **Colour styles** (`styleSeed` in [src/palette.ts](../src/palette.ts)): `?scheme=` rewrites the seed before the tonal schemes are built, mirroring Android's Tonal Spot, Vibrant, Expressive (hues rotated 240 degrees) and Fidelity variants, plus monochrome. Contrast is enforced the same way for all of them.
 - **Corners** outside the rounded card are painted in GitHub's page colour, because signed-in GitHub draws a lighter box behind README images. `?corners=clear` leaves them transparent.
@@ -132,4 +135,8 @@ The website ([site/](../site)) wears the colours of the song on the live card: i
 
 ## Adding another music source
 
-A source returns a `NowPlaying` ([src/model.ts](../src/model.ts)). `fetchNowPlaying` in [src/lastfm.ts](../src/lastfm.ts) is the only Last.fm-specific code on the request path; a ListenBrainz adapter would return the same shape.
+A source returns a `NowPlaying` ([src/model.ts](../src/model.ts)). [src/source.ts](../src/source.ts) is the one place that knows the providers: `providerOf` picks one (`PROVIDER`, else Last.fm when a key is set, else ListenBrainz), and `readNowPlaying`, `isValidUser`, `providerReady`, `refreshWeekFor` and `weekKeys` dispatch on it, so the call sites never name a service. [src/lastfm.ts](../src/lastfm.ts) and [src/listenbrainz.ts](../src/listenbrainz.ts) each turn a service's answer into the same `NowPlaying`.
+
+To add a provider: write its adapter (a pure `normalize` over its JSON, and a fetch that treats a 200 that is not JSON as a failed read, never as "nothing playing"), add it to the dispatcher in `source.ts`, give it a username rule, a way to count the week (`src/week.ts`) and a key for its stored counts, and decide where its mood, length and cover come from when it has no catalogue of its own (`src/facts.ts`).
+
+What ListenBrainz hands over is thin: a playing song carries only an artist and a title, with no MusicBrainz ID, album, length or cover, so everything else is found by searching on those. MusicBrainz often answers 503, so `FactsMemo` marks a partial answer as such and asks again a few times rather than letting a failure stay with the song.

@@ -28,7 +28,7 @@ npm run preview    # renders every theme and state to ./preview
 npm run covers -- --track "Artist | Title | Album"   # which source finds a song's cover
 ```
 
-To run against real data, put `LASTFM_API_KEY=...` in `.dev.vars` and use `npm run dev`. Demo cards
+To run against real data, set `LISTEN_USER` in `wrangler.toml` to a ListenBrainz username and use `npm run dev` (no key is needed; for Last.fm, put `LASTFM_API_KEY=...` in `.dev.vars` and set `PROVIDER = "lastfm"`). On Windows, `wrangler dev` needs the Microsoft Visual C++ runtime. Demo cards
 (`/api/now?demo=playing`) need no key.
 
 ## What a pull request needs

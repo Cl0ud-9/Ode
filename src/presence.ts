@@ -15,6 +15,12 @@ export const STUCK_AFTER = 20 * 60;
  */
 export const STUCK_EXTRA = 5 * 60;
 export const STUCK_MAX = 6 * 3600;
+/**
+ * ListenBrainz clears a playing song on its own clock (10 minutes after it was sent), whatever the player does: pausing or stopping
+ * changes nothing. So a song whose length is known is over this long after it began, and the card says so instead of waiting out
+ * that clock. The slack covers a song that was started late or a player that lags.
+ */
+export const ENDS_SLACK = 30;
 export const stuckAfter = (length = 0): number => (length > 0 ? Math.min(STUCK_MAX, Math.max(STUCK_AFTER, length + STUCK_EXTRA)) : STUCK_AFTER);
 
 /**
@@ -116,14 +122,15 @@ const keyOf = (np: NowPlaying) => hash(`${np.track.artist}\u0000${np.track.title
 
 /**
  * Reconciles what Last.fm says right now with what we saw a moment ago:
- *  - a track "playing" for over STUCK_AFTER becomes last-played, dated from when we first saw it;
+ *  - a track "playing" for over STUCK_AFTER becomes last-played, dated from when we first saw it (or, with `endsWithSong` and a
+ *    known length, once the song's length is up: for a provider whose flag outlasts a paused or stopped player);
  *  - a different track seen playing within HOLD_FOR seconds beats a response that momentarily says "idle".
  * The clock for STUCK_AFTER belongs to one play, not to the track: it starts again when the track is played again
  * (after it was seen finished, after a gap of NEW_PLAY_AFTER, or once Last.fm has scrobbled anything since the clock
  * started), or a song played a second time hours later would be called stuck at once.
  * Everything here is best effort: if the store is slow or failing, Last.fm's answer is used as is.
  */
-export async function settle(store: Store, np: NowPlaying, now: number, length = 0): Promise<NowPlaying> {
+export async function settle(store: Store, np: NowPlaying, now: number, length = 0, endsWithSong = false): Promise<NowPlaying> {
   const key = `playing-${np.user.toLowerCase()}`;
   const k = keyOf(np);
   const rec = await store.get<Seen>(key);
@@ -142,7 +149,8 @@ export async function settle(store: Store, np: NowPlaying, now: number, length =
       const loop = await store.get<Loop>(loopKey);
       if (loop && loop.k !== loopOf(np.track)) await store.put(loopKey, { k: loopOf(np.track), last: 0, gap: 0, seen: 0, gaps: [] } satisfies Loop, 86_400);
     }
-    if (now - since > stuckAfter(length)) return { ...np, status: "idle", track: { ...np.track, playedAt: since } };
+    const limit = endsWithSong && length >= LOOP_MIN && length <= STUCK_MAX ? length + ENDS_SLACK : stuckAfter(length);
+    if (now - since > limit) return { ...np, status: "idle", track: { ...np.track, playedAt: since } };
     return np;
   }
 

@@ -52,7 +52,7 @@ export function cardKey(data: CardData): string {
   return hash(JSON.stringify(parts)).toString(36);
 }
 
-/** The card for a user this deployment does not serve: it names no song and costs no Last.fm call. */
+/** The card for a user this deployment does not serve: it names no song and costs no lookup. */
 export function dataForPrivate(user: string, now: number): CardData {
   return { kind: "private", user, track: null, artDataUri: null, seed: hash(user || "ode"), now };
 }
@@ -64,10 +64,10 @@ export function dataForFailure(user: string, reason: Extract<SourceResult, { ok:
     case "empty":
       return { ...base, kind: "empty" };
     case "not_found":
-      return { ...base, kind: "error", message: "Unknown Last.fm user" };
+      return { ...base, kind: "error", message: "Unknown user" };
     case "rate_limited":
-      return { ...base, kind: "error", message: "Last.fm is busy" };
+      return { ...base, kind: "error", message: "The service is busy" };
     default:
-      return { ...base, kind: "error", message: "Could not reach Last.fm" };
+      return { ...base, kind: "error", message: "Can't reach the service" };
   }
 }

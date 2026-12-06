@@ -90,12 +90,12 @@ export function copyFor(d: CardData): Copy {
       return { pill: ago && ago !== "a while ago" ? `PLAYED ${ago.toUpperCase()}` : "LAST PLAYED", ago, title: d.track!.title, sub: d.track!.artist, meta: albumLine(d.track!.album, d.track!.title), live: false };
     }
     case "empty":
-      return { pill: "QUIET FOR NOW", ago: "", title: "All quiet", sub: "No scrobbles yet", meta: "Play a song to light this up", live: false };
+      return { pill: "QUIET FOR NOW", ago: "", title: "All quiet", sub: "Nothing played yet", meta: "Play a song to light this up", live: false };
     case "private":
       return { pill: "PRIVATE", ago: "", title: "Get your own card", sub: "Set up for someone else", meta: "Deploy yours free in five minutes", live: false };
     case "error":
     default:
-      return { pill: "OFFLINE", ago: "", title: "Taking a breather", sub: d.message ?? "Could not reach Last.fm", meta: "This card refreshes on its own", live: false };
+      return { pill: "OFFLINE", ago: "", title: "Taking a breather", sub: d.message ?? "Can't reach the service", meta: "This card refreshes on its own", live: false };
   }
 }
 
@@ -127,7 +127,7 @@ const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
 /**
  * The Material 3 Expressive wavy line, drawn only while a song plays: it spans the whole column and travels.
- * It is deliberately not a progress bar. Last.fm reports no playback position, and progress estimated from when a
+ * It is deliberately not a progress bar. Neither ListenBrainz nor Last.fm reports a playback position, and progress estimated from when a
  * song was first noticed was wrong for long songs, repeats and songs noticed late (it looked finished at once).
  * When nothing plays there is no line at all: a flat line read as an empty, broken progress bar.
  *

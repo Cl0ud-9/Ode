@@ -1,6 +1,8 @@
 # Secrets for your deployment. The Deploy to Cloudflare button asks for these; for local development, copy this
-# file to .dev.vars and fill it in. Only LASTFM_API_KEY is required (create one at https://www.last.fm/api/account/create).
-LASTFM_API_KEY=
+# file to .dev.vars and fill it in. None is required: ListenBrainz, the default, needs no key.
+# Only if you set PROVIDER = "lastfm" in wrangler.toml: a Last.fm API key (https://www.last.fm/api/account/create).
+# Last.fm has asked for its Pro plan for API keys since 1 December 2026.
+# LASTFM_API_KEY=
 # Optional: more covers (free client access token from https://genius.com/api-clients).
 GENIUS_TOKEN=
 # Optional: last-resort covers from the artist's YouTube Topic uploads (free key, YouTube Data API v3).

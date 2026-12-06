@@ -1,10 +1,10 @@
 import { artStore, resolveArt, type Resolved } from "../art.ts";
 import { dataForFailure, dataForPrivate, dataForTrack } from "../card.ts";
-import { coverOptions, isTracked, secret, servesUser, trackedUsers, type Env } from "../config.ts";
+import { coverOptions, isTracked, servesUser, trackedUsers, type Env } from "../config.ts";
 import { demoCard } from "../demo.ts";
-import { fetchNowPlaying } from "../lastfm.ts";
 import { cacheKey, type Params } from "../params.ts";
 import { settle } from "../presence.ts";
+import { providerReady, readNowPlaying } from "../source.ts";
 import { chooseStore } from "../store.ts";
 import { draw, type CardOut } from "./http.ts";
 
@@ -34,23 +34,22 @@ async function render(p: Params, env: Env, now: number, cache: Cache, origin: st
   }
   if (p.invalidUser || !p.user) {
     const data = dataForFailure("", "not_found", now);
-    data.message = p.invalidUser ? "Not a Last.fm username" : "Add ?user=your-name";
+    data.message = p.invalidUser ? "Not a valid username" : "Add ?user=your-name";
     return { ...draw(data, null, p.opts), state: "bad-user", ttl: TTL.quiet, good: false };
   }
   // Checked before any key is read: a user this deployment does not serve costs it nothing.
   if (!servesUser(env, p.user)) {
     return { ...draw(dataForPrivate(p.user, now), null, p.opts), state: "private", ttl: TTL.quiet, good: false };
   }
-  const key = secret(env, "LASTFM_API_KEY");
-  if (!key) {
+  if (!providerReady(env)) {
     const data = dataForFailure(p.user, "upstream", now);
     data.message = "No Last.fm key set yet";
     return { ...draw(data, null, p.opts), state: "no-key", ttl: TTL.error, good: false };
   }
 
-  let res = await fetchNowPlaying(p.user, key);
+  let res = await readNowPlaying(env, p.user);
   // Last.fm hiccups now and then; one quick retry is cheaper than an error card or an out-of-date fallback.
-  if (!res.ok && res.reason === "upstream") res = await fetchNowPlaying(p.user, key);
+  if (!res.ok && res.reason === "upstream") res = await readNowPlaying(env, p.user);
   const tLastfm = Date.now() - t0;
   if (!res.ok) {
     const data = dataForFailure(p.user, res.reason, now);
@@ -123,12 +122,11 @@ const WARM_GAP_MS = 12_000;
  * times within the minute.
  */
 export async function warm(env: Env): Promise<void> {
-  const key = secret(env, "LASTFM_API_KEY");
-  if (!key) return;
+  if (!providerReady(env)) return;
   const store = artStore(chooseStore(env, caches.default, "https://warm.invalid"));
   await Promise.all(
     trackedUsers(env).map(async (user) => {
-      const res = await fetchNowPlaying(user, key);
+      const res = await readNowPlaying(env, user);
       if (!res.ok) return;
       for (let attempt = 0; attempt < WARM_ATTEMPTS; attempt++) {
         const r = await resolveArt(res.data.track, fetch, { ...coverOptions(env, { tracked: true }), ignoreCooldown: true }, store).catch(() => null);

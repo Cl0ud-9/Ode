@@ -67,7 +67,7 @@ describe("/api/go", () => {
   it("goes to the profile when nothing has been played, or nothing can be found out", async () => {
     const quiet = { ok: false, np: null, reason: "empty", art: null, source: "none", tried: [], checkedAt: Date.now(), changedAt: Date.now() };
     expect((await go("?user=Cl0ud-9", { ...tracked, PRESENCE: presence(() => Response.json(quiet)) })).headers.get("location")).toBe("https://www.last.fm/user/Cl0ud-9");
-    expect((await go("?user=Cl0ud-9", { LASTFM_USER: "Cl0ud-9" })).headers.get("location")).toBe("https://www.last.fm/user/Cl0ud-9");
+    expect((await go("?user=Cl0ud-9", { PROVIDER: "lastfm", LASTFM_USER: "Cl0ud-9" })).headers.get("location")).toBe("https://www.last.fm/user/Cl0ud-9");
   });
 
   it("answers not found for a user this deployment does not serve, or a name that is not one", async () => {

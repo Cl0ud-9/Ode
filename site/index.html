@@ -88,11 +88,11 @@
       <article class="cell covers">
         <h3>Only official artwork</h3>
         <p>Your card shows the real album cover, checked against the artist and the song across four sources. If none of them match, it shows no cover rather than a wrong one.</p>
-        <ul class="sources" aria-label="Cover sources"><li>Last.fm</li><li>Genius</li><li>Apple Music</li><li>YouTube</li></ul>
+        <ul class="sources" aria-label="Cover sources"><li>Apple Music</li><li>MusicBrainz</li><li>Genius</li><li>YouTube</li></ul>
       </article>
       <article class="cell mood">
         <h3>Moves with the music</h3>
-        <p>The wave on your card speeds up or slows down with the song's mood, read from its Last.fm tags.</p>
+        <p>The wave on your card speeds up or slows down with the song's mood, read from its tags and genre.</p>
         <div class="tempos" id="tempos" aria-hidden="true">
           <div class="tempo" data-mood="calm"><svg aria-hidden="true"></svg><span>Calm</span></div>
           <div class="tempo" data-mood="steady"><svg aria-hidden="true"></svg><span>Steady</span></div>
@@ -153,19 +153,19 @@
   </section>
 
   <section id="how" class="section wrap story" aria-label="How it works">
-    <p class="words" id="story">Press play on anything that scrobbles to Last.fm. Ode notices within seconds, finds the official album art, and repaints your card in its colours. The next time anyone opens your profile, it's there.</p>
+    <p class="words" id="story">Press play on anything that scrobbles to ListenBrainz. Ode notices within seconds, finds the official album art, and repaints your card in its colours. The next time anyone opens your profile, it's there.</p>
   </section>
 
   <section id="get" class="section wrap" aria-labelledby="get-title">
     <div class="head">
       <h2 id="get-title">Yours in five minutes.</h2>
-      <p class="lede">Ode runs on your own free Cloudflare account, with your own keys. Nothing to install, nothing to pay.</p>
+      <p class="lede">Ode runs on your own free Cloudflare account. Nothing to install, nothing to pay, and no API key needed.</p>
     </div>
     <div class="get surface">
       <div class="steps">
         <ol>
           <li><strong>Deploy to Cloudflare.</strong> Sign in or create a free account; Ode is set up for you.</li>
-          <li><strong>Add your Last.fm key.</strong> Make one in two minutes at <a href="https://www.last.fm/api/account/create" rel="noopener">last.fm/api</a>, and set <code>LASTFM_USER</code> to your username.</li>
+          <li><strong>Set your username.</strong> Make a free account at <a href="https://listenbrainz.org" rel="noopener">listenbrainz.org</a>, send your plays to it, and set <code>LISTEN_USER</code> to your username. Prefer Last.fm? Set <code>PROVIDER</code> to <code>lastfm</code> and add a key; Last.fm now asks for its Pro plan for that.</li>
           <li><strong>Paste the snippet.</strong> Fill in the form and copy it into your profile README.</li>
         </ol>
         <a class="btn filled state" id="deploy-button" href="https://deploy.workers.cloudflare.com/?url=https://github.com/Cl0ud-9/Ode" rel="noopener">Deploy to Cloudflare</a>
@@ -173,11 +173,11 @@
       <div class="generator">
         <div class="form">
           <div class="tf wide"><input id="f-worker" placeholder=" " autocomplete="off" spellcheck="false" inputmode="url"><label class="tf-label" for="f-worker">Your Worker's address</label><fieldset class="tf-outline" aria-hidden="true"><legend><span>Your Worker's address</span></legend></fieldset><span class="tf-help">For example https://ode.your-account.workers.dev</span></div>
-          <div class="tf"><input id="f-user" placeholder=" " autocomplete="off" spellcheck="false"><label class="tf-label" for="f-user">Last.fm username</label><fieldset class="tf-outline" aria-hidden="true"><legend><span>Last.fm username</span></legend></fieldset></div>
+          <div class="tf"><input id="f-user" placeholder=" " autocomplete="off" spellcheck="false"><label class="tf-label" for="f-user">Username</label><fieldset class="tf-outline" aria-hidden="true"><legend><span>Username</span></legend></fieldset></div>
           <div class="tf pick filled"><select id="f-theme"><option value="expressive">Expressive</option><option value="minimal">Minimal</option><option value="terminal">Terminal</option></select><span class="tf-label" id="f-theme-label">Theme</span><fieldset class="tf-outline" aria-hidden="true"><legend><span>Theme</span></legend></fieldset></div>
           <div class="tf pick filled"><select id="f-style"><option value="content">From the cover</option><option value="tonal">Tonal spot</option><option value="vibrant">Vibrant</option><option value="expressive">Expressive</option><option value="fidelity">Fidelity</option><option value="mono">Monochrome</option></select><span class="tf-label" id="f-style-label">Colour style</span><fieldset class="tf-outline" aria-hidden="true"><legend><span>Colour style</span></legend></fieldset></div>
           <div class="tf pick filled"><select id="f-mode"><option value="auto">Follow the viewer</option><option value="dark">Always dark</option><option value="light">Always light</option></select><span class="tf-label" id="f-mode-label">Colour mode</span><fieldset class="tf-outline" aria-hidden="true"><legend><span>Colour mode</span></legend></fieldset></div>
-          <div class="tf pick filled"><select id="f-link"><option value="profile">My Last.fm profile</option><option value="song">The song on Last.fm</option><option value="spotify">Search on Spotify</option><option value="youtube">Search on YouTube Music</option><option value="apple">Search on Apple Music</option><option value="none">Nothing</option></select><span class="tf-label" id="f-link-label">When the card is clicked</span><fieldset class="tf-outline" aria-hidden="true"><legend><span>When the card is clicked</span></legend></fieldset></div>
+          <div class="tf pick filled"><select id="f-link"><option value="profile">My profile</option><option value="lastfm">My Last.fm profile</option><option value="song">The song&rsquo;s page</option><option value="spotify">Search on Spotify</option><option value="youtube">Search on YouTube Music</option><option value="apple">Search on Apple Music</option><option value="none">Nothing</option></select><span class="tf-label" id="f-link-label">When the card is clicked</span><fieldset class="tf-outline" aria-hidden="true"><legend><span>When the card is clicked</span></legend></fieldset></div>
         </div>
         <div class="group small" role="group" aria-label="Snippet format" id="format-group">
           <span class="indicator" aria-hidden="true"></span>
@@ -195,12 +195,12 @@
 
   <section id="faq" class="section wrap narrow" aria-labelledby="faq-title">
     <h2 id="faq-title">Questions</h2>
-    <details><summary>Does it cost anything?</summary><p>No. Ode runs on Cloudflare's free plan, which can't bill you: if a limit were ever reached, the card would pause for the day. Last.fm, Genius and YouTube keys are free.</p></details>
+    <details><summary>Does it cost anything?</summary><p>No. Ode runs on Cloudflare's free plan, which can't bill you: if a limit were ever reached, the card would pause for the day. ListenBrainz needs no key. Genius and YouTube keys are free and optional; Last.fm, if you choose it, asks for its Pro plan.</p></details>
     <details><summary>Does it update while my profile is open?</summary><p>GitHub shows images as they were when the page loaded, so the card updates on reload, and every reload is fresh. Its wave and cover keep moving while you watch.</p></details>
-    <details><summary>Is the wave a progress bar?</summary><p>No. Last.fm doesn't report where you are in a song, so the wave shows that something is playing, at the tempo of its mood, rather than inventing progress.</p></details>
+    <details><summary>Is the wave a progress bar?</summary><p>No. Your music service doesn't report where you are in a song, so the wave shows that something is playing, at the tempo of its mood, rather than inventing progress.</p></details>
     <details><summary>Where do the colours come from?</summary><p>From the album art. Ode builds a Material You palette from each cover, checks every text colour for contrast, and draws the card in it. This page uses the same palette.</p></details>
-    <details><summary>Which apps work?</summary><p>Anything that scrobbles to Last.fm: Spotify, Apple Music, YouTube Music through a scrobbler, Pano Scrobbler, LastWave and many more.</p></details>
-    <details><summary>Why my own Last.fm key?</summary><p>Each deployment serves only its owner, with the owner's keys. Nobody else can slow your card down or use up your limits.</p></details>
+    <details><summary>Which apps work?</summary><p>Anything that scrobbles to ListenBrainz and sends what is playing right now, for example LastWave on Android. Last.fm works too, if you choose it.</p></details>
+    <details><summary>Why my own deployment?</summary><p>Each deployment serves only its owner, with the owner's own limits and keys. Nobody else can slow your card down or use up your limits.</p></details>
   </section>
 </main>
 
@@ -212,7 +212,7 @@
     </div>
     <div class="foot-row">
       <span>Made by <a href="https://github.com/Cl0ud-9">Cloud/9</a>. <a href="https://github.com/Cl0ud-9/Ode">Source on GitHub</a>.</span>
-      <span>Music data from <a href="https://www.last.fm">Last.fm</a>. Icon from <a href="https://fontawesome.com">Font Awesome</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Not affiliated with Last.fm.</span>
+      <span>Music data from <a href="https://listenbrainz.org">ListenBrainz</a> and <a href="https://musicbrainz.org">MusicBrainz</a> (or <a href="https://www.last.fm">Last.fm</a>, if chosen). Icon from <a href="https://fontawesome.com">Font Awesome</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Not affiliated with any of them.</span>
     </div>
   </div>
 </footer>

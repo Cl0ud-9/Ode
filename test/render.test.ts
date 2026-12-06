@@ -122,6 +122,7 @@ describe("status copy fits the card unshortened", () => {
       dataForFailure("someone", "rate_limited", 0),
       dataForFailure("someone", "upstream", 0),
       { ...dataForFailure("", "not_found", 0), message: "Not a Last.fm username" },
+      { ...dataForFailure("", "not_found", 0), message: "Not a valid username" },
       { ...dataForFailure("", "not_found", 0), message: "Add ?user=your-name" },
       { ...dataForFailure("x", "upstream", 0), message: "No Last.fm key set yet" },
     ];

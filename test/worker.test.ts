@@ -15,7 +15,7 @@ class MemoryCache {
 const ctx = { waitUntil: (p: Promise<unknown>) => void p.catch(() => {}), passThroughOnException() {} } as unknown as ExecutionContext;
 // These tests exercise the plain path for arbitrary users, so they run as an open deployment (see OPEN_TO_ALL).
 const env = { LASTFM_API_KEY: "key", OPEN_TO_ALL: "true" };
-const get = (path: string, e: { LASTFM_API_KEY?: string; OPEN_TO_ALL?: string; LASTFM_USER?: string } = env) => worker.fetch(new Request(`https://t.dev${path}`), e, ctx);
+const get = (path: string, e: { PROVIDER?: string; LASTFM_API_KEY?: string; OPEN_TO_ALL?: string; LASTFM_USER?: string; LISTEN_USER?: string } = env) => worker.fetch(new Request(`https://t.dev${path}`), e, ctx);
 const flush = () => new Promise((r) => setTimeout(r, 5));
 
 let cache: MemoryCache;
@@ -88,7 +88,7 @@ describe("/api/now", () => {
   });
 
   it("says so when the server has no key", async () => {
-    const res = await get("/api/now?user=rj", { OPEN_TO_ALL: "true" });
+    const res = await get("/api/now?user=rj", { PROVIDER: "lastfm", OPEN_TO_ALL: "true" });
     expect(res.headers.get("x-ode-state")).toBe("no-key");
   });
 
@@ -211,7 +211,7 @@ describe("scheduled warm-up", () => {
 
   it("does nothing without a user, a key, or with a bad username", async () => {
     const calls = fetchCalls.length;
-    for (const e of [{ LASTFM_API_KEY: "k" }, { LASTFM_USER: "rj" }, { LASTFM_API_KEY: "k", LASTFM_USER: "not valid!" }]) {
+    for (const e of [{ LASTFM_API_KEY: "k" }, { PROVIDER: "lastfm", LASTFM_USER: "rj" }, { LASTFM_API_KEY: "k", LASTFM_USER: "not valid!" }]) {
       await worker.scheduled?.({} as ScheduledController, e, ctx);
     }
     expect(fetchCalls.length).toBe(calls);

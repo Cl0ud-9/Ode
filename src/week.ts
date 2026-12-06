@@ -2,9 +2,12 @@
  * How the listener's last week went: plays per day for the idle card's little bar chart, and the current streak of days
  * with at least one play. Days are the listener's own (TIMEZONE), not UTC, so a late-night play counts for that night.
  *
- * Each day is one cheap Last.fm call (a one-track page of that day's scrobbles; the answer is the total). Days that are
+ * With Last.fm each day is one cheap call (a one-track page of that day's scrobbles; the answer is the total); ListenBrainz has no
+ * per-day count, so its listens are read and counted instead (refreshWeekListenBrainz). Days that are
  * over never change, so they are asked once and kept; only today and yesterday are asked again at each refresh.
  */
+
+import { PAGE_SIZE, fetchListenTimes } from "./listenbrainz.ts";
 
 const API = "https://ws.audioscrobbler.com/2.0/";
 
@@ -177,6 +180,78 @@ export async function refreshWeek(
 
   const oldest = addDays(today, -KEEP_DAYS);
   for (const d of Object.keys(days)) if (d < oldest) delete days[d];
+  const stats = summarise(days, today, nowMs);
+  return stats ? { days, week: stats } : null;
+}
+
+/** Most pages (of PAGE_SIZE listens) one ListenBrainz refresh reads: a quiet listener's streak is reached in one or two. */
+export const PAGE_BUDGET = 12;
+
+/**
+ * The same week from ListenBrainz, which has no count per day: it reads the listens themselves, newest first, a page at a time,
+ * and counts them into the listener's days. It reads back only as far as it must: to the oldest of today, yesterday and any
+ * day of the week not kept, then further only while the streak still runs into days it knows nothing about. A day is final
+ * once a listen older than its start has been seen (or the history has ended), and only final days are kept. Null when a page
+ * could not be read or the week is out of reach within the page budget, so the caller keeps what it showed before.
+ */
+export async function refreshWeekListenBrainz(
+  kept: DayCounts,
+  user: string,
+  tz: string,
+  nowMs: number,
+  fetcher: typeof fetch = fetch,
+  pageBudget: number = PAGE_BUDGET,
+): Promise<{ days: DayCounts; week: WeekStats } | null> {
+  const days: DayCounts = { ...kept };
+  const today = localDay(nowMs, tz);
+  const needed = Array.from({ length: 7 }, (_, i) => addDays(today, -i)).filter((d, i) => i < 2 || days[d] === undefined);
+
+  const counts: DayCounts = {};
+  let oldest = Infinity; // every listen at or after this time has been seen
+  let exhausted = false; // the history has ended: every earlier day is empty
+  const final = (day: string): boolean => exhausted || dayStart(day, tz) > oldest;
+  const known = (day: string): number | undefined => (final(day) ? counts[day] ?? 0 : days[day]);
+
+  /** Whether another page could still change the week, or the streak the card shows. */
+  const wantMore = (): boolean => {
+    if (exhausted) return false;
+    if (needed.some((d) => !final(d))) return true;
+    let cursor = (known(today) ?? 0) > 0 ? today : addDays(today, -1);
+    for (let n = 0; n < MAX_LOOKBACK; n++) {
+      const v = known(cursor);
+      if (v === undefined) return true;
+      if (v <= 0) return false;
+      cursor = addDays(cursor, -1);
+    }
+    return false;
+  };
+
+  let before: number | null = null;
+  for (let pages = 0; pages < pageBudget && wantMore(); pages++) {
+    const page = await fetchListenTimes(user, before, fetcher);
+    if (!page.ok) return null;
+    // Newest first, so a day's start and end are worked out once per day, not once per listen.
+    let day = "";
+    let from = 0;
+    let to = 0;
+    for (const t of page.times) {
+      if (t < from || t >= to) {
+        day = localDay(t * 1000, tz);
+        from = dayStart(day, tz);
+        to = dayStart(addDays(day, 1), tz);
+      }
+      counts[day] = (counts[day] ?? 0) + 1;
+    }
+    const last = page.times[page.times.length - 1];
+    if (page.times.length < PAGE_SIZE || last === undefined) exhausted = true;
+    else if (last >= (before ?? Infinity)) return null; // no progress: never loop on a page that does not move back
+    else oldest = before = last;
+  }
+
+  // Keep every day that is final, from today back to the first that is not (nothing in the future: a clock that is ahead).
+  for (let d = today, n = 0; n < MAX_LOOKBACK && final(d); d = addDays(d, -1), n++) days[d] = counts[d] ?? 0;
+  const dropBefore = addDays(today, -KEEP_DAYS);
+  for (const d of Object.keys(days)) if (d < dropBefore || d > today) delete days[d];
   const stats = summarise(days, today, nowMs);
   return stats ? { days, week: stats } : null;
 }

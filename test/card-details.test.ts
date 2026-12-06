@@ -138,7 +138,7 @@ describe("the website", () => {
 
   it("lets the generator choose where a click on the card leads, keeping the profile as the default", () => {
     const html = readFileSync("site/index.html", "utf8");
-    expect(html).toContain('<select id="f-link"><option value="profile">My Last.fm profile</option>');
+    expect(html).toContain('<select id="f-link"><option value="profile">My profile</option>');
     for (const to of ["song", "spotify", "youtube", "apple", "none"]) expect(html).toContain(`<option value="${to}">`);
     // The song and search choices go through the Worker's /api/go, which sends the click to whatever is on the card then.
     expect(app).toContain("`${base}/api/go?${new URLSearchParams({ user, to })}`");

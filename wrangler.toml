@@ -22,7 +22,7 @@ crons = ["* * * * *"]
 binding = "ART"
 
 # The fast path: one presence object per tracked user polls Last.fm every few seconds and keeps the card's
-# state and cover ready, so card requests never wait on Last.fm. Free plans need SQLite-backed objects.
+# state and cover ready, so card requests never wait on the music service. Free plans need SQLite-backed objects.
 [[durable_objects.bindings]]
 name = "PRESENCE"
 class_name = "Presence"
@@ -36,15 +36,19 @@ binding = "CF_VERSION_METADATA"
 tag = "v1"
 new_sqlite_classes = ["Presence"]
 
-# Your Last.fm username (comma-separate several). These users get the presence fast path; the cron keeps it alive.
+# Where your listening is read from: "listenbrainz" (free, no key) or "lastfm" (needs LASTFM_API_KEY, and Last.fm Pro for that key).
+# Left out, Ode uses Last.fm if a LASTFM_API_KEY secret is set (so deployments from before keep working) and ListenBrainz otherwise.
+# Your username on that service (comma-separate several). These users get the presence fast path; the cron keeps it alive.
 # Only these users are served: anyone else gets a "deploy your own" card and costs this deployment nothing.
-# Add OPEN_TO_ALL = "true" to serve any Last.fm user on your keys.
+# Add OPEN_TO_ALL = "true" to serve any user of the provider.
+# (LASTFM_USER is the older name for LISTEN_USER and still works; LISTEN_USER wins when both are set.)
 [vars]
-LASTFM_USER = "Cl0ud-9"
+PROVIDER = "listenbrainz"
+LISTEN_USER = "Cl0ud-9"
 # Your timezone (an IANA name), so the week on the idle card counts your own days. UTC when left out.
 TIMEZONE = "Asia/Kolkata"
 
-# Secrets (never commit): npx wrangler secret put LASTFM_API_KEY
+# Secrets (never commit). ListenBrainz needs none. Only with PROVIDER = "lastfm": npx wrangler secret put LASTFM_API_KEY
 # Optional, for more covers: npx wrangler secret put GENIUS_TOKEN
 # Optional, last-resort covers from YouTube "Topic" uploads: npx wrangler secret put YOUTUBE_API_KEY
-# Local dev: put LASTFM_API_KEY=... in .dev.vars
+# Local dev: put any of these in .dev.vars (see .dev.vars.example)

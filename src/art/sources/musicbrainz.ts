@@ -9,25 +9,54 @@ const COVERS = "https://coverartarchive.org/release-group";
 /** How many releases of a song are tried before giving up: each costs one image request. */
 const TRIES = 3;
 
-interface Credit { name?: string; artist?: { name?: string } }
+interface Credit { name?: string; artist?: { id?: string; name?: string } }
 interface Release {
   title?: string;
   status?: string;
   "release-group"?: { id?: string; "primary-type"?: string; "secondary-types"?: string[] };
 }
-interface Recording { title?: string; "artist-credit"?: Credit[]; releases?: Release[] }
+export interface Recording {
+  title?: string;
+  /** MusicBrainz's note telling recordings of one title apart: "live, 2003-07-22: Sydney", "radio edit"; absent for the plain studio one. */
+  disambiguation?: string;
+  /** Length in milliseconds, when MusicBrainz knows it. */
+  length?: number;
+  /** Tags with their vote counts (often none). */
+  tags?: { name?: string; count?: number }[];
+  "artist-credit"?: Credit[];
+  releases?: Release[];
+}
 
 /** Lucene treats quotes and backslashes in a phrase as syntax; a title can carry either. */
 const phrase = (s: string) => `"${s.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim()}"`;
 
-const credited = (r: Recording, artist: string) =>
+export const credited = (r: Recording, artist: string) =>
   (r["artist-credit"] ?? []).some((c) => [c.name, c.artist?.name].some((n) => !!n && sameArtist(n, artist)));
 
 /** Studio releases first: a compilation, live album or remix album is the wrong cover for the song as scrobbled. */
-const studio = (r: Release) => {
+export const studio = (r: Release) => {
   const g = r["release-group"];
   return !!g?.id && !(g["secondary-types"] ?? []).some((t) => /compilation|live|remix|dj-mix|soundtrack|demo/i.test(t));
 };
+
+const inFlight = new Map<string, Promise<{ recordings?: Recording[] } | null>>();
+
+/**
+ * MusicBrainz's recordings of a song by an artist (a keyless search, so it needs no MBID), as the cover source and the song's
+ * length and tags both want it. Callers asking at the same moment share one request: MusicBrainz asks for about one a second.
+ * Throws Throttled on anything that is not a clean answer (see json); null when it has no such song.
+ */
+export function searchRecordings(track: Pick<Track, "title" | "artist">, fetcher: typeof fetch): Promise<{ recordings?: Recording[] } | null> {
+  const title = plainTitle(track.title) || track.title;
+  const q = new URLSearchParams({ query: `recording:${phrase(title)} AND artist:${phrase(track.artist)}`, fmt: "json", limit: "10" });
+  const url = `${SEARCH}?${q}`;
+  let pending = inFlight.get(url);
+  if (!pending) {
+    pending = json<{ recordings?: Recording[] }>(url, fetcher, { "User-Agent": UA }).finally(() => inFlight.delete(url));
+    inFlight.set(url, pending);
+  }
+  return pending;
+}
 
 /**
  * MusicBrainz and the Cover Art Archive: keyless and free, and answering from anywhere, so it fills in for the
@@ -37,9 +66,7 @@ const studio = (r: Release) => {
  * studio releases, then the rest.
  */
 export async function fromMusicBrainz(track: Pick<Track, "title" | "artist" | "album">, fetcher: typeof fetch): Promise<Loader | null> {
-  const title = plainTitle(track.title) || track.title;
-  const q = new URLSearchParams({ query: `recording:${phrase(title)} AND artist:${phrase(track.artist)}`, fmt: "json", limit: "10" });
-  const res = await json<{ recordings?: Recording[] }>(`${SEARCH}?${q}`, fetcher, { "User-Agent": UA });
+  const res = await searchRecordings(track, fetcher);
   const wanted = core(track.title);
   const album = norm(track.album);
 

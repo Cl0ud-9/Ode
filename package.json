@@ -2,7 +2,7 @@
   "name": "ode",
   "version": "0.1.0",
   "private": true,
-  "description": "Expressive, album-art-themed now-playing cards for GitHub READMEs, powered by Last.fm",
+  "description": "Expressive, album-art-themed now-playing cards for GitHub READMEs, powered by ListenBrainz (or Last.fm)",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
@@ -28,11 +28,13 @@
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "workerd@1.20261012.1": true
+    "workerd@1.20261023.1": true
   },
   "homepage": "https://ode.cl0ud-9.workers.dev",
   "author": "Cloud/9 (https://github.com/Cl0ud-9)",
   "keywords": [
+    "listenbrainz",
+    "musicbrainz",
     "lastfm",
     "now-playing",
     "github-profile",

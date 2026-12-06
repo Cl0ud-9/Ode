@@ -168,7 +168,7 @@ function passTapsThroughFades() {
 
 /** New palette and both cards at once: used when the song or the colour style changes. */
 let refreshed = false;
-/** A state that changes back within this long was Last.fm's playing flag flickering, not a song starting or ending. */
+/** A state that changes back within this long was the music service's playing flag flickering, not a song starting or ending. */
 const FLICKER_MS = 15_000;
 /** Changes are shown in the order they were asked for, each as soon as it arrives (tapping through colour styles shows every one),
     and an answer older than what is already on screen is dropped, so a slow one can never land on top of a newer one. Only the
@@ -193,7 +193,7 @@ async function refresh({ fade = false } = {}) {
     // The card's key changes for small things too: "played 8 min ago" becoming "9 min ago", the tempo being read a few
     // seconds into a song. Only a different song, different colours, or the song starting or ending (the same song
     // played again later goes from "last played" back to playing) is worth breaking the card apart for; anything else
-    // is a quiet update, with no dissolve. Last.fm's playing flag can flicker: a state that held for only a few seconds
+    // is a quiet update, with no dissolve. The playing flag can flicker: a state that held for only a few seconds
     // before changing back is quiet too, so a flicker breaks the card apart once at most, never twice.
     const song = [theme.title, theme.artist, theme.album].join("\u0000"), look = JSON.stringify(theme.palette);
     const now = Date.now(), turned = refreshed && theme.kind !== state.kind && now - state.kindAt >= FLICKER_MS;
@@ -1290,14 +1290,15 @@ function generator() {
     if ($("f-style").value !== "content") p.set("scheme", $("f-style").value);
     if ($("f-mode").value !== "auto") p.set("mode", $("f-mode").value);
     const src = `${base}/api/now?${p}`;
-    // Where a click leads: the listener's profile (the default), or whatever song the card shows, sent on by the Worker.
+    // Where a click leads: the listener's profile (the default), or whatever song the card shows. The Worker sends the visitor on, so
+    // the profile is the right one for the deployment's provider (ListenBrainz or Last.fm) without the page having to know which.
     const to = $("f-link").value;
-    const href = to === "none" ? "" : to === "profile" ? `https://www.last.fm/user/${encodeURIComponent(user)}` : `${base}/api/go?${new URLSearchParams({ user, to })}`;
+    const href = to === "none" ? "" : `${base}/api/go?${new URLSearchParams({ user, to })}`;
     const height = $("f-theme").value === "minimal" ? 87 : 150;
-    const img = `<img src="${src}" alt="${user} on Last.fm" width="480" height="${height}">`;
+    const img = `<img src="${src}" alt="${user} now playing" width="480" height="${height}">`;
     const text = format === "html"
       ? (href ? `<a href="${href}">${img}</a>` : img)
-      : (href ? `[![${user} on Last.fm](${src})](${href})` : `![${user} on Last.fm](${src})`);
+      : (href ? `[![${user} now playing](${src})](${href})` : `![${user} now playing](${src})`);
     current = text;
     if (animate) morph(text);
     else {

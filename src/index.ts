@@ -1,5 +1,6 @@
-import { isTracked, secret, settingsPrint, trackedUsers, type Env } from "./config.ts";
+import { isTracked, settingsPrint, trackedUsers, type Env } from "./config.ts";
 import { parseParams } from "./params.ts";
+import { isValidUser, providerReady } from "./source.ts";
 import { goResponse } from "./serve/go.ts";
 import { svgResponse, type CardOut } from "./serve/http.ts";
 import { sitePage } from "./serve/page.ts";
@@ -16,9 +17,9 @@ export type { Env } from "./config.ts";
  */
 async function handleCard(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
-  const p = parseParams(url);
+  const p = parseParams(url, (n) => isValidUser(env, n));
   const user = p.user;
-  const fast = !p.demo && !!user && !!env.PRESENCE && !!secret(env, "LASTFM_API_KEY") && !p.artistCover && isTracked(env, user);
+  const fast = !p.demo && !!user && !!env.PRESENCE && providerReady(env) && !p.artistCover && isTracked(env, user);
   if (fast) {
     const out = await presenceCard({ ...p, user }, env, Math.floor(Date.now() / 1000)).catch((e: unknown) => {
       console.log(`presence unavailable: ${String(e)}`);
@@ -36,9 +37,9 @@ async function handleCard(req: Request, env: Env, ctx: ExecutionContext): Promis
  */
 async function handleKey(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
-  const p = parseParams(url);
+  const p = parseParams(url, (n) => isValidUser(env, n));
   const user = p.user;
-  const fast = !p.demo && !!user && !!env.PRESENCE && !!secret(env, "LASTFM_API_KEY") && !p.artistCover && isTracked(env, user);
+  const fast = !p.demo && !!user && !!env.PRESENCE && providerReady(env) && !p.artistCover && isTracked(env, user);
   let out: Pick<CardOut, "key" | "state" | "pollMs"> | null = null;
   if (fast) {
     out = await presenceKey({ ...p, user }, env, Math.floor(Date.now() / 1000)).catch((e: unknown) => {
@@ -57,7 +58,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // With presence objects, the cron only keeps each polling loop alive (and passes on new secrets); they do the
     // real work every few seconds.
-    if (env.PRESENCE && secret(env, "LASTFM_API_KEY")) {
+    if (env.PRESENCE && providerReady(env)) {
       const cfg = settingsPrint(env);
       ctx.waitUntil(Promise.all(trackedUsers(env).map((u) => presenceFor(env, u).fetch(`https://presence/kick?user=${encodeURIComponent(u)}&cfg=${cfg}`))));
       return;

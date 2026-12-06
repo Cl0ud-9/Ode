@@ -19,12 +19,12 @@ you will be credited in the notes unless you would rather not be.
 Examples of things worth reporting:
 
 - A way to read or leak a deployment's keys (`LASTFM_API_KEY`, `GENIUS_TOKEN`, `YOUTUBE_API_KEY`) or secrets.
-- A way around the `LASTFM_USER` lock, so that someone else can spend a deployment's keys or limits.
+- A way around the `LISTEN_USER` lock (or `LASTFM_USER`, its older name), so that someone else can spend a deployment's keys or limits.
 - Script or markup injection through a card (a title, an artist, an album, a URL parameter) or through the website.
 - A request that makes a Worker fetch an address it should not (server-side request forgery).
 - Anything that lets one deployment's visitors affect another's.
 
-Not in scope: problems in Last.fm, Cloudflare or GitHub themselves, settings you chose yourself (such as
+Not in scope: problems in ListenBrainz, MusicBrainz, Last.fm, Cloudflare or GitHub themselves, settings you chose yourself (such as
 `OPEN_TO_ALL = "true"`), and findings that need access to your own Cloudflare or GitHub account.
 
 ## Supported versions
@@ -36,4 +36,4 @@ account, so to receive a fix you pull it in: see **Updating your copy** in the [
 
 - Keep keys in Worker secrets (`npx wrangler secret put ...`) or in `.dev.vars`, which is git-ignored. Never put a
   key in `wrangler.toml` or commit it.
-- Leave `OPEN_TO_ALL` unset unless you want to serve any Last.fm user.
+- Leave `OPEN_TO_ALL` unset unless you want to serve any user of your provider.

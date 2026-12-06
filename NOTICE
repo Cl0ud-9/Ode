@@ -34,6 +34,13 @@ Website effects: the liquid hero card (site/liquid.js) is a plain-JavaScript por
 Hero" by Guglielmo Giannattasio (https://guglielmogiannattasio.it), and the footer wordmark (site/halftone.js) is a
 port of "Halftone Wordmark Footer", both published on 21st.dev.
 
-Album art and track metadata shown by a deployment come from Last.fm, Genius, Apple's iTunes Search, MusicBrainz and the
-Cover Art Archive, and from YouTube art tracks, and belong to their respective rights holders.
-Ode is not affiliated with or endorsed by Last.fm or any music player.
+Listening data shown by a deployment comes from ListenBrainz (https://listenbrainz.org), or from Last.fm when that is chosen.
+Album art and track metadata come from Genius, Apple's iTunes Search, MusicBrainz and the Cover Art Archive, Last.fm
+(when it is the provider) and YouTube art tracks, and belong to their respective rights holders.
+
+MusicBrainz (https://musicbrainz.org) and ListenBrainz are projects of the MetaBrainz Foundation. MusicBrainz's core data
+is in the public domain (CC0); its supplementary data, which includes the tags Ode reads to set a song's mood, is
+available under CC BY-NC-SA 3.0 (https://musicbrainz.org/doc/About/Data_License). Ode reads it for personal,
+non-commercial use, as that license requires, keeps only the mood it works out from it, and does not redistribute it.
+
+Ode is not affiliated with or endorsed by ListenBrainz, MetaBrainz, Last.fm or any music player.

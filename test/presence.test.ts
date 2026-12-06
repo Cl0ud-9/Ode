@@ -430,3 +430,30 @@ describe("a song we watched play that Last.fm never lists", () => {
     expect((await settle(c, older("A", 500), 1020 + HOLD_FOR + 30)).track.title).toBe("A");
   });
 });
+
+describe("settle for a provider whose flag outlasts the player (ListenBrainz)", () => {
+  it("ends a song once its length is up, whatever the flag says", async () => {
+    const c = memory();
+    expect((await settle(c, np(), 1000, 200, true)).status).toBe("playing");
+    expect((await settle(c, np(), 1000 + 200 + 20, 200, true)).status).toBe("playing"); // inside the slack
+    const done = await settle(c, np(), 1000 + 200 + 60, 200, true);
+    expect(done.status).toBe("idle");
+    expect(done.track.playedAt).toBe(1000);
+  });
+
+  it("is the old rule when the length is unknown or the provider is not this kind", async () => {
+    const c = memory();
+    await settle(c, np(), 1000, 0, true);
+    expect((await settle(c, np(), 1000 + 400, 0, true)).status).toBe("playing");
+    const d = memory();
+    await settle(d, np("Other"), 1000, 200);
+    expect((await settle(d, np("Other"), 1000 + 400, 200)).status).toBe("playing");
+  });
+
+  it("does not cut off a song that was played again: a newer scrobble starts a new play", async () => {
+    const c = memory();
+    await settle(c, np(), 1000, 200, true);
+    const again = { ...np(), lastScrobbleAt: 1190 };
+    expect((await settle(c, again, 1000 + 260, 200, true)).status).toBe("playing");
+  });
+});

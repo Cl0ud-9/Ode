@@ -10,6 +10,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 
 ### Added
 
+- **`to=lastfm` on the card's link** opens your Last.fm profile, for those who read ListenBrainz but still scrobble to Last.fm.
+  `&lastfm=NAME` names it when it differs from the card's user. The snippet generator has it as "My Last.fm profile".
+
+### Changed
+
+- **ListenBrainz is now the default source of your listening, and needs no key.** Last.fm announced that from 1 December 2026 an
+  API key works only while its owner has Last.fm Pro, which would have made every deployment's owner pay. Set `PROVIDER` to
+  `listenbrainz` or `lastfm` in `wrangler.toml`; when it is left out, Last.fm is used if a `LASTFM_API_KEY` is set (so
+  deployments from before keep working) and ListenBrainz otherwise. `LISTEN_USER` names the user and takes the place of
+  `LASTFM_USER`, which still works. See "ListenBrainz or Last.fm" in the README for what differs.
+- With ListenBrainz: the week and streak are counted from your listens (read newest first, a page at a time) rather than asked
+  per day; a song's length and mood come from MusicBrainz, then the artist's tags, then the song's genre on Apple Music, and are
+  asked for again a few times when MusicBrainz fails; there is no play count on the idle card. A 200 answer that is not JSON
+  (ListenBrainz's bot check) is treated as a failed read, never as an empty account. The week is kept apart for each provider.
+- Last.fm's own catalogue is asked for covers only when Last.fm is the provider, even if a key is still set.
+- The website's snippet generator links to your profile through `/api/go`, so it is right for either provider.
+- Card texts that named Last.fm now say "the music service": "Unknown user", "The service is busy" and "Can't reach the service", and "Nothing played yet".
+
+### Added
+
 - The card of a song that is not playing shows how your week went, under the album line: a bar for each of the last seven days
   (today on the right, brightest), "31 plays in 7 days" (all your songs, the last seven days), and a chip with your streak of days in a
   row when it is two or more. A card with no album line also gets a weekday letter under each bar, today in bold.

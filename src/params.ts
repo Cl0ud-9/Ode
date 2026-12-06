@@ -4,7 +4,7 @@ import { MODES, STYLES, THEMES, type CardOptions, type Mode, type Style, type Th
 
 export interface Params {
   user: string | null;
-  /** True when a user was given but is not a valid Last.fm username. */
+  /** True when a user was given but is not a valid username for the provider. */
   invalidUser: boolean;
   demo: Demo | null;
   /** Use the artist's latest cover when the track itself has none. Off unless `fallback=artist`. */
@@ -15,10 +15,11 @@ export interface Params {
 const pick = <T extends string>(allowed: readonly T[], v: string | null, fallback: T): T =>
   allowed.includes(v as T) ? (v as T) : fallback;
 
-export function parseParams(url: URL): Params {
+/** `isUser` says whether a name is valid for the deployment's provider (see isValidUser); Last.fm's rule when not given. */
+export function parseParams(url: URL, isUser: (name: string) => boolean = (n) => USERNAME_RE.test(n)): Params {
   const q = url.searchParams;
   const rawUser = q.get("user")?.trim() ?? "";
-  const user = USERNAME_RE.test(rawUser) ? rawUser : null;
+  const user = isUser(rawUser) ? rawUser : null;
   const demoRaw = q.get("demo");
   const still = ["1", "true", "yes"].includes((q.get("still") ?? "").toLowerCase());
   return {
