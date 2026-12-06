@@ -120,9 +120,9 @@ describe("cover sources by provider", () => {
     // a key left over from before is not spent on covers once another provider is chosen
     expect(coverOptions({ PROVIDER: "listenbrainz", LASTFM_API_KEY: "k" }, { tracked: true }).lastfmKey).toBeUndefined();
     expect(coverOptions({}, { tracked: true }).lastfmKey).toBeUndefined();
-    expect(sourceList(coverOptions({}, { tracked: true }))).toBe("itunes+musicbrainz");
-    expect(sourceList(coverOptions({ PROVIDER: "listenbrainz", GENIUS_TOKEN: "g", YOUTUBE_API_KEY: "y" }, { tracked: true }))).toBe("genius+itunes+musicbrainz+youtube");
-    expect(sourceList(coverOptions({ LASTFM_API_KEY: "k" }, { tracked: true }))).toBe("lastfm+itunes+musicbrainz");
+    expect(sourceList(coverOptions({}, { tracked: true }))).toBe("itunes+ytmusic+musicbrainz");
+    expect(sourceList(coverOptions({ PROVIDER: "listenbrainz", GENIUS_TOKEN: "g", YOUTUBE_API_KEY: "y" }, { tracked: true }))).toBe("genius+itunes+ytmusic+musicbrainz+youtube");
+    expect(sourceList(coverOptions({ LASTFM_API_KEY: "k" }, { tracked: true }))).toBe("lastfm+itunes+ytmusic+musicbrainz");
   });
 });
 

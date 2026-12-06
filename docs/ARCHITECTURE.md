@@ -21,7 +21,7 @@ src/
   art.ts              public surface of the cover code below
   art/
     resolve.ts        priority, parallel asking, per-track and per-source memory, back-off
-    sources/          lastfm.ts, genius.ts, itunes.ts, musicbrainz.ts, youtube.ts
+    sources/          lastfm.ts, genius.ts, spotify.ts, itunes.ts, ytmusic.ts, musicbrainz.ts, youtube.ts
     image.ts          decode, shrink to 240px JPEG, crop art-track thumbnails
     match.ts          title and artist matching across catalogues
     http.ts           fetching with timeouts; Throttled and BadImage
@@ -68,6 +68,8 @@ scripts/covers.ts     checks which of a user's songs get a cover, and from which
 4. If all of them miss and `YOUTUBE_API_KEY` is set: the artist's "Topic" channels are found once (one channel search, 100 quota units, remembered for a week; up to three channels, since artists share names), the song is looked for in their uploads (1 unit per 50 songs), with one search inside the channel (100 units) for long catalogues. The cover is cut out of the art track's thumbnail; a frame whose side panels are not flat (a music video) is refused.
 
 YouTube's daily quota belongs to the owner, so only tracked users spend it ([src/config.ts](../src/config.ts) `coverOptions`); everyone gets Last.fm, Genius, iTunes and MusicBrainz. A source's "not there" is remembered for 10 minutes (YouTube: a day); a source that is throttled, times out or rejects our key is skipped for a minute and never remembered as a miss. Each source's misses carry a revision, bumped when it learns to find more, so old misses are retried at once.
+
+[YouTube Music](../src/art/sources/ytmusic.ts) is keyless too: its own song search, read the way the site's pages read it (there is no public API), gives the official album art of nearly every release, and answers from Cloudflare where Apple's per-address limit blocks iTunes. A match is any credited artist and the same core title, with an exact title on the scrobbled album preferred; only Google's image servers are ever fetched, and an unreadable answer is a miss that is retried, never remembered. [Spotify](../src/art/sources/spotify.ts) is optional and needs an app's credentials.
 
 [MusicBrainz](../src/art/sources/musicbrainz.ts) is keyless and is not hidden by country the way some catalogues are. It searches recordings by title and artist, keeps those credited to the same artist with the same core title, prefers the release the scrobble names and official studio releases over compilations, live albums and remixes, and takes the release group's front cover from the Cover Art Archive (up to three release groups are tried). It is the slowest source (a few seconds) and asks callers to stay near one request a second, so a 503 is treated like any throttling: skipped for a minute, never remembered as a miss.
 

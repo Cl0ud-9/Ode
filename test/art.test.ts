@@ -137,7 +137,7 @@ describe("when a catalogue is throttled", () => {
     const calls: string[] = [];
     const store = memory();
     const first = await resolveArt(track, throttled(calls), {}, store);
-    expect(first).toMatchObject({ art: null, source: "retrying", tried: ["itunes:429", "musicbrainz:429"] });
+    expect(first).toMatchObject({ art: null, source: "retrying", tried: ["itunes:429", "ytmusic:429", "musicbrainz:429"] });
     const before = calls.length;
     expect(before).toBeGreaterThan(0);
     await resolveArt({ ...track, title: "Another One" }, throttled(calls), {}, store);
@@ -509,6 +509,7 @@ describe("asking every source at once", () => {
     if (url.hostname === "itunes.apple.com") { await delay(itunesMs); return Response.json(itunesHit); }
     if (url.hostname === "api.genius.com") { await delay(geniusMs); return Response.json(geniusHit); }
     if (url.hostname === "musicbrainz.org") return Response.json({ recordings: [] });
+    if (url.hostname === "music.youtube.com") return Response.json({});
     images.push(url.hostname);
     return new Response(demoCover(112));
   };
