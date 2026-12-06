@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 
 ### Added
 
+- **`npm run covers` reads ListenBrainz** (no key) as well as Last.fm, following the same `PROVIDER` choice, with `--provider` to force one.
 - **`to=lastfm` on the card's link** opens your Last.fm profile, for those who read ListenBrainz but still scrobble to Last.fm.
   `&lastfm=NAME` names it when it differs from the card's user. The snippet generator has it as "My Last.fm profile".
 

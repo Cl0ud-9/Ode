@@ -223,11 +223,11 @@ Every match is on the same artist and the same song, so a common name never borr
 <br>
 
 ```bash
-cp .dev.vars.example .dev.vars          # put LASTFM_API_KEY (and any optional keys) in it
-npm run covers -- --user YOUR_LASTFM_NAME   # reads your listening from Last.fm, so it needs a Last.fm key
+cp .dev.vars.example .dev.vars          # optional keys (Genius, YouTube) go in it; ListenBrainz needs none
+npm run covers -- --user YOUR_NAME      # reads your listening from ListenBrainz (or Last.fm, see below)
 ```
 
-This checks your most recent songs (add `--top` for your most played of the last three months, `--limit 60` for more) against the same sources a deployment uses, and prints which source found each cover, which songs Last.fm had no cover for but another source rescued, and which songs have none anywhere. To check one song without a Last.fm key: `npm run covers -- --track "Artist | Title | Album"`.
+This checks your most recent songs (add `--top` for your most played of the last three months, `--limit 60` for more) against the same sources a deployment uses, and prints which source found each cover, and which songs have none anywhere. It reads the provider your deployment uses (`PROVIDER`, else Last.fm when a key is set, else ListenBrainz); force one with `--provider listenbrainz` or `--provider lastfm`. `--top` needs ListenBrainz to have computed your statistics, which takes a while on a new account. With Last.fm it also lists the songs Last.fm had no cover for but another source rescued, and it needs `LASTFM_API_KEY`. To check one song with no account at all: `npm run covers -- --track "Artist | Title | Album"`.
 
 To see where a live card's cover came from, look at the `X-Ode-State` header: `curl -sI "https://YOUR-WORKER/api/now?user=YOU"`.
 
