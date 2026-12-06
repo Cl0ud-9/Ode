@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetBackoff, resolveArt } from "../src/art.ts";
+import { resetYoutubeMusic } from "../src/art/sources/ytmusic.ts";
 import { demoCover } from "../src/demo.ts";
 
-beforeEach(() => resetBackoff());
+beforeEach(() => (resetBackoff(), resetYoutubeMusic()));
 
 const track = { title: "Dekho Na", artist: "Saksham", album: "Dekho Na", artUrl: null };
 

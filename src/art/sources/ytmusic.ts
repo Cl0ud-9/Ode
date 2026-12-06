@@ -16,11 +16,17 @@ interface Item {
   thumbnail?: { musicThumbnailRenderer?: { thumbnail?: { thumbnails?: Thumb[] } } };
 }
 
-/** A song of the search, as the page lists it. */
-interface Song { title: string; artists: string[]; album: string; thumb: string }
+/** A song of the search, as the page lists it. `seconds` is 0 when the page gave no readable length. */
+export interface Song { title: string; artists: string[]; album: string; thumb: string; seconds: number }
 
 const text = (col: { musicResponsiveListItemFlexColumnRenderer?: { text?: { runs?: Run[] } } } | undefined) =>
   (col?.musicResponsiveListItemFlexColumnRenderer?.text?.runs ?? []).map((r) => r.text ?? "").join("");
+
+/** "4:02" or "1:02:03" as seconds, or 0. */
+const duration = (s: string | undefined): number => {
+  const m = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/.exec(s ?? "");
+  return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+};
 
 /** Every result row in the answer, wherever the page nests them (its layout changes more often than the rows do). */
 function rows(node: unknown, out: Item[] = []): Item[] {
@@ -37,7 +43,7 @@ function rows(node: unknown, out: Item[] = []): Item[] {
  */
 function songOf(row: Item): Song | null {
   const title = text(row.flexColumns?.[0]).trim();
-  const [artists, album] = text(row.flexColumns?.[1]).split(" • ").map((s) => s.trim());
+  const [artists, album, length] = text(row.flexColumns?.[1]).split(" • ").map((s) => s.trim());
   const thumb = row.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.at(-1)?.url;
   if (!title || !artists || !thumb) return null;
   let host = "";
@@ -49,21 +55,23 @@ function songOf(row: Item): Song | null {
   }
   // Only Google's image servers are ever fetched, whatever the page said.
   if (!/(^|\.)googleusercontent\.com$/.test(host)) return null;
-  return { title, artists: artists.split(/\s*(?:,|&)\s*/).filter(Boolean), album: album ?? "", thumb };
+  return { title, artists: artists.split(/\s*(?:,|&)\s*/).filter(Boolean), album: album ?? "", thumb, seconds: duration(length) };
 }
 
 /** The same cover at another size. */
 const sized = (url: string, px: number) => (/=w\d+-h\d+/.test(url) ? url.replace(/=w\d+-h\d+/, `=w${px}-h${px}`) : url);
 
 /**
- * YouTube Music's own search, which needs no key and holds the official art of nearly every release, independent and regional ones
- * included. It has no public API, so this speaks to the site the way its own pages do, and anything unexpected in the answer is a
- * miss, not a failure. A match is the same artist (any of those credited) and the same title; an exact title on the scrobbled album
- * wins over a remix or another release.
+ * A search is kept for a moment, in flight or done, so the cover and the length asked for the same song (a second or two apart, the
+ * length waits on MusicBrainz first) share one request. A failed one is dropped at once, so the next ask tries again.
  */
-export async function fromYoutubeMusic(track: Pick<Track, "title" | "artist" | "album">, fetcher: typeof fetch): Promise<Loader | null> {
-  const short = plainTitle(track.title) || track.title;
-  const body = { context: { client: { clientName: "WEB_REMIX", clientVersion: "1.20241127.01.00", hl: "en", gl: "US" } }, query: `${track.artist} ${short}`, params: SONGS_ONLY };
+const SHARE_MS = 30_000;
+const searches = new Map<string, { at: number; found: Promise<Song[]> }>();
+/** For tests. */
+export const resetYoutubeMusic = () => searches.clear();
+
+async function ask(query: string, fetcher: typeof fetch): Promise<unknown> {
+  const body = { context: { client: { clientName: "WEB_REMIX", clientVersion: "1.20241127.01.00", hl: "en", gl: "US" } }, query, params: SONGS_ONLY };
   let res: Response;
   try {
     res = await fetcher(SEARCH_URL, {
@@ -79,15 +87,51 @@ export async function fromYoutubeMusic(track: Pick<Track, "title" | "artist" | "
   if (!res.ok) return null;
   const answer = await res.json().catch(() => null);
   if (!answer) throw new Throttled(SEARCH_URL, "bad-reply");
+  return answer;
+}
 
+/**
+ * YouTube Music's own search, which needs no key and holds the official art and length of nearly every release, independent and
+ * regional ones included. It has no public API, so this speaks to the site the way its own pages do, and anything unexpected in the
+ * answer is a miss, not a failure. A match is the same artist (any of those credited) and the same title. Throws Throttled when the
+ * site is throttling us or answers with something that is not its search, which says nothing about the song.
+ */
+export function searchSongs(track: Pick<Track, "title" | "artist">, fetcher: typeof fetch): Promise<Song[]> {
+  const short = plainTitle(track.title) || track.title;
+  const id = `${norm(track.artist)}\u0000${core(track.title)}`;
+  const held = searches.get(id);
+  if (held && Date.now() - held.at < SHARE_MS) return held.found;
   const wanted = core(track.title);
+  const found = ask(`${track.artist} ${short}`, fetcher).then((answer) =>
+    rows(answer).map(songOf).filter((s): s is Song => !!s && core(s.title) === wanted && s.artists.some((a) => sameArtist(a, track.artist))),
+  );
+  const entry = { at: Date.now(), found };
+  searches.set(id, entry);
+  found.catch(() => {
+    if (searches.get(id) === entry) searches.delete(id);
+  });
+  return found;
+}
+
+/** The match for the scrobble: an exact title on the scrobbled album wins over a remix or another release of the song. */
+export function bestSong(songs: Song[], track: Pick<Track, "title" | "album">): Song | undefined {
   const album = norm(track.album);
-  const songs = rows(answer)
-    .map(songOf)
-    .filter((s): s is Song => !!s && core(s.title) === wanted && s.artists.some((a) => sameArtist(a, track.artist)));
-  const best =
+  return (
     songs.find((s) => album && norm(s.album) === album && norm(s.title) === norm(track.title)) ??
     songs.find((s) => norm(s.title) === norm(track.title)) ??
-    songs[0];
+    songs[0]
+  );
+}
+
+/** The cover of the song, from its YouTube Music listing. */
+export async function fromYoutubeMusic(track: Pick<Track, "title" | "artist" | "album">, fetcher: typeof fetch): Promise<Loader | null> {
+  const best = bestSong(await searchSongs(track, fetcher), track);
   return best ? () => embed(sized(best.thumb, 64), sized(best.thumb, 300), fetcher) : null;
+}
+
+/** How long the song is, in seconds, from its YouTube Music listing; 0 when it is not listed or the page gave no length. */
+export async function youtubeMusicLength(track: Pick<Track, "title" | "artist" | "album">, fetcher: typeof fetch): Promise<number> {
+  const best = bestSong(await searchSongs(track, fetcher), track);
+  // A length that is no song's (a loop of hours, a few seconds) is no length at all.
+  return best && best.seconds >= 20 && best.seconds <= 3 * 3600 ? best.seconds : 0;
 }

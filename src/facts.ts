@@ -1,6 +1,7 @@
 import { UA, json } from "./art/http.ts";
 import { core, norm, sameArtist } from "./art/match.ts";
 import { credited, searchRecordings, studio, type Recording } from "./art/sources/musicbrainz.ts";
+import { youtubeMusicLength } from "./art/sources/ytmusic.ts";
 import type { Track } from "./model.ts";
 import { moodFromTags, type Mood } from "./mood.ts";
 
@@ -79,7 +80,7 @@ function lengthOf(matches: Recording[], title: string): number {
 }
 
 /** Finds a song's length and mood. Never throws. See Facts.final for when to ask again. */
-export async function fetchFacts(track: Pick<Track, "title" | "artist">, fetcher: typeof fetch = fetch): Promise<Facts> {
+export async function fetchFacts(track: Pick<Track, "title" | "artist"> & { album?: string }, fetcher: typeof fetch = fetch): Promise<Facts> {
   let len = 0;
   let mood: Mood = "steady";
   let final = true;
@@ -96,6 +97,16 @@ export async function fetchFacts(track: Pick<Track, "title" | "artist">, fetcher
       .find((c) => !!(c.name ?? c.artist?.name) && sameArtist((c.name ?? c.artist?.name)!, track.artist))?.artist?.id;
   } catch {
     final = false;
+  }
+
+  // MusicBrainz does not know every song (independent and regional releases often are not in it), but YouTube Music lists nearly all
+  // of them with their length. It is asked only when MusicBrainz gave none, and its failing leaves the answer partial, to be asked again.
+  if (len === 0) {
+    try {
+      len = await youtubeMusicLength({ title: track.title, artist: track.artist, album: track.album ?? "" }, fetcher);
+    } catch {
+      final = false;
+    }
   }
 
   if (mood === "steady" && artistId && MBID.test(artistId)) {
@@ -136,7 +147,7 @@ export class FactsMemo {
    * `waitMs` for the lookup, so a new song's card is not held up longer than that; once a wait has run out, nobody waits again for
    * this song: they answer with what has arrived.
    */
-  async get(id: string, track: Pick<Track, "title" | "artist">, now: number, waitMs: number, lookup: typeof fetchFacts = fetchFacts): Promise<Facts | null> {
+  async get(id: string, track: Pick<Track, "title" | "artist"> & { album?: string }, now: number, waitMs: number, lookup: typeof fetchFacts = fetchFacts): Promise<Facts | null> {
     if (this.entry?.id !== id) this.entry = { id, attempts: 0, at: 0, gaveUp: false };
     const e = this.entry;
     const due = !e.pending && (e.attempts === 0 || (!!e.value && !e.value.final && e.attempts < MAX_ATTEMPTS && now - e.at >= retryAfter(e.attempts)));

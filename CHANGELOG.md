@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 
 ### Added
 
+- **A song's length also comes from YouTube Music** when MusicBrainz has none, so a song playing from ListenBrainz ends when its length is up even for
+  independent and regional releases that MusicBrainz lacks. It shares one search with the song's cover.
 - **YouTube Music is a cover source**, keyless and on by default. Apple throttles Cloudflare's shared addresses, so a song only iTunes knew showed a
   placeholder; YouTube Music's own search holds the official art of nearly every release and answers from Cloudflare.
 - **Spotify as an optional cover source** (`SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from a Spotify developer app, which may need a Premium account). Apple throttles Cloudflare's

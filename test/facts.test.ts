@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetYoutubeMusic } from "../src/art/sources/ytmusic.ts";
 import { FactsMemo, MAX_ATTEMPTS, RETRY_AFTER_MS, retryAfter, fetchFacts, moodFromGenre, moodFromVotes, type Facts } from "../src/facts.ts";
+
+beforeEach(() => resetYoutubeMusic());
 
 const ARTIST_ID = "91a81925-92f9-4fc9-b897-93cf01226282";
 const track = { title: "Air", artist: "The Chainsmokers" };
@@ -226,5 +229,68 @@ describe("FactsMemo", () => {
     expect((await m.get("a", track, 0, 100, c.lookup))?.mood).toBe("calm");
     expect((await m.get("b", { title: "Other", artist: "Band" }, 10, 100, c.lookup))?.mood).toBe("intense");
     expect(c.calls()).toBe(2);
+  });
+});
+
+describe("the length from YouTube Music, when MusicBrainz has none", () => {
+  const listing = (title: string, byline: string, thumb = "https://yt3.googleusercontent.com/c=w120-h120") => ({
+    musicResponsiveListItemRenderer: {
+      flexColumns: [
+        { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: title }] } } },
+        { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: byline }] } } },
+      ],
+      thumbnail: { musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: thumb }] } } },
+    },
+  });
+  /** MusicBrainz and Apple knowing nothing, YouTube Music answering as given. */
+  function world(youtube: Response | object[]) {
+    const urls: string[] = [];
+    const fetcher = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      urls.push(url.hostname);
+      if (url.hostname === "music.youtube.com") return youtube instanceof Response ? youtube : Response.json({ contents: { shelf: youtube } });
+      if (url.hostname === "musicbrainz.org") return Response.json({ recordings: [] });
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+    return { fetcher, asked: (host: string) => urls.filter((h) => h === host).length };
+  }
+  const indie = { title: "Dekho Na", artist: "Saksham", album: "Dekho Na" };
+
+  it("takes the length of the song as its listing gives it", async () => {
+    const w = world([listing("Dekho Na", "Saksham & Smriti Thakur • Dekho Na • 4:02")]);
+    expect(await fetchFacts(indie, w.fetcher)).toMatchObject({ len: 242, final: true });
+    expect(await fetchFacts({ title: "Long", artist: "Saksham" }, world([listing("Long", "Saksham • Long • 1:02:03")]).fetcher)).toMatchObject({ len: 3723 });
+  });
+
+  it("is not asked at all when MusicBrainz already gave the length", async () => {
+    const w = world([listing("Air", "The Chainsmokers • Air • 9:99")]);
+    const mb = (async (input: RequestInfo | URL) => (new URL(String(input)).hostname === "musicbrainz.org" ? Response.json({ recordings: [rec()] }) : w.fetcher(input))) as typeof fetch;
+    expect(await fetchFacts(track, mb)).toMatchObject({ len: 169 });
+    expect(w.asked("music.youtube.com")).toBe(0);
+  });
+
+  it("leaves the length unknown for another artist's song, a missing length, or one that is no song's", async () => {
+    for (const rows of [
+      [listing("Dekho Na", "Someone Else • Dekho Na • 4:02")],
+      [listing("Dekho Na", "Saksham • Dekho Na")],
+      [listing("Dekho Na", "Saksham • Dekho Na • 0:05")],
+      [listing("Dekho Na", "Saksham • Dekho Na • 5:00:00")],
+      [],
+    ]) {
+      expect(await fetchFacts(indie, world(rows).fetcher)).toMatchObject({ len: 0, final: true });
+    }
+  });
+
+  it("calls the answer partial when YouTube Music is throttled, so it is asked again", async () => {
+    expect(await fetchFacts(indie, world(new Response("", { status: 429 })).fetcher)).toMatchObject({ len: 0, final: false });
+    expect(await fetchFacts(indie, world(new Response("<html>consent</html>", { status: 200 })).fetcher)).toMatchObject({ len: 0, final: false });
+  });
+
+  it("shares one request with the cover lookup for the same song", async () => {
+    const { searchSongs } = await import("../src/art/sources/ytmusic.ts");
+    const w = world([listing("Dekho Na", "Saksham • Dekho Na • 4:02")]);
+    const [songs] = await Promise.all([searchSongs(indie, w.fetcher), searchSongs(indie, w.fetcher), fetchFacts(indie, w.fetcher)]);
+    expect(songs[0]?.seconds).toBe(242);
+    expect(w.asked("music.youtube.com")).toBe(1);
   });
 });

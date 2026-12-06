@@ -13,7 +13,7 @@ src/
   presence-do.ts      the presence object (Durable Object): polls the music service, keeps the card's state ready
   presence.ts         settling: stuck "now playing" flags, Last.fm's momentary flips, songs scrobbled part-way through, loops
   mood.ts             a song's mood from its Last.fm tags
-  facts.ts            without Last.fm: a song's length and mood from MusicBrainz and Apple, kept per song, retried when MusicBrainz fails
+  facts.ts            without Last.fm: a song's length and mood from MusicBrainz, YouTube Music and Apple, kept per song, retried (with growing waits) when a source fails
   week.ts             plays per day for the last seven days and the streak, in the listener's timezone
   lastfm.ts           user.getRecentTracks and its normalisation
   listenbrainz.ts     playing-now and the newest listen, normalised the same way; the listens the week is counted from
@@ -141,4 +141,4 @@ A source returns a `NowPlaying` ([src/model.ts](../src/model.ts)). [src/source.t
 
 To add a provider: write its adapter (a pure `normalize` over its JSON, and a fetch that treats a 200 that is not JSON as a failed read, never as "nothing playing"), add it to the dispatcher in `source.ts`, give it a username rule, a way to count the week (`src/week.ts`) and a key for its stored counts, and decide where its mood, length and cover come from when it has no catalogue of its own (`src/facts.ts`).
 
-What ListenBrainz hands over is thin: a playing song carries only an artist and a title, with no MusicBrainz ID, album, length or cover, so everything else is found by searching on those. MusicBrainz often answers 503, so `FactsMemo` marks a partial answer as such and asks again a few times rather than letting a failure stay with the song.
+What ListenBrainz hands over is thin: a playing song carries only an artist and a title, with no MusicBrainz ID, album, length or cover, so everything else is found by searching on those. MusicBrainz often answers 503, so `FactsMemo` marks a partial answer as such and asks again a few times, a little longer apart each time, rather than letting a failure stay with the song. A song's length comes from MusicBrainz's studio recording when it has one, and otherwise from the song's YouTube Music listing (the same search that finds its cover, shared for 30 seconds so the two cost one request): independent and regional releases are often not in MusicBrainz but are listed there. A song whose length is known ends when it is up, even though ListenBrainz keeps flagging it as playing for 10 minutes whatever the player does.

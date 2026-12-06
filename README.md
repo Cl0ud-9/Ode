@@ -247,7 +247,7 @@ They are not identical. This is what changes:
 | Now playing | Yes, if your player sends it | Yes, if your player sends it |
 | Covers | Apple, MusicBrainz and the Cover Art Archive, plus Genius and YouTube with their free keys | The same, with Last.fm's own catalogue asked first |
 | Mood (the wave's tempo) | From MusicBrainz tags, then the artist's, then the song's genre on Apple Music. Less reliable: songs those catalogues lack stay at a steady tempo | From Last.fm's tags, usually richer |
-| Song length | From MusicBrainz when it lists the studio recording; otherwise unknown | From Last.fm |
+| Song length | From MusicBrainz when it lists the studio recording, else from the song's YouTube Music listing; unknown only when neither has it | From Last.fm |
 | "47 plays" on the idle card | Not shown: ListenBrainz gives no per-song count for a listener | Shown |
 | The week and the streak | Counted from your listens, so importing your Last.fm history fills it from the first day | Counted from Last.fm's per-day totals |
 

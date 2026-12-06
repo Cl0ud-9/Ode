@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { artStore, loadArt, resetBackoff, resetTopicChannels, resolveArt, sizedUrl, type ArtStore } from "../src/art.ts";
 import { beforeEach } from "vitest";
+import { resetYoutubeMusic } from "../src/art/sources/ytmusic.ts";
 
-beforeEach(() => { resetBackoff(); resetTopicChannels(); });
+beforeEach(() => { resetBackoff(); resetTopicChannels(); resetYoutubeMusic(); });
 
 const art = async (...a: Parameters<typeof resolveArt>) => (await resolveArt(...a)).art;
 import { demoCover } from "../src/demo.ts";

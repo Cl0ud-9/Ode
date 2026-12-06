@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetBackoff, resolveArt } from "../src/art.ts";
 import { resetSpotifyToken } from "../src/art/sources/spotify.ts";
+import { resetYoutubeMusic } from "../src/art/sources/ytmusic.ts";
 import { coverOptions, secret, settingsPrint, sourceList } from "../src/config.ts";
 import { demoCover } from "../src/demo.ts";
 
 beforeEach(() => {
   resetBackoff();
   resetSpotifyToken();
+  resetYoutubeMusic();
 });
 
 const track = { title: "Dekho Na", artist: "Saksham", album: "Dekho Na", artUrl: null };
