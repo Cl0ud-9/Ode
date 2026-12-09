@@ -97,6 +97,17 @@ function toCoverJpeg(px: Pixels): Uint8Array | null {
   }
 }
 
+/** A small JPEG of cover bytes, its longest side `px`, for a thumbnail; null when the bytes cannot be decoded or encoded. */
+export function thumbJpeg(bytes: Uint8Array, px: number, quality = 75): Uint8Array | null {
+  const decoded = decodeToRgba(bytes);
+  if (!decoded) return null;
+  try {
+    return new Uint8Array(jpeg.encode(downscale(decoded.data, decoded.width, decoded.height, px), quality).data);
+  } catch {
+    return null;
+  }
+}
+
 /** A smaller JPEG of the same cover, or null when the original is already small or cannot be decoded. */
 export function compactCover(bytes: Uint8Array): Uint8Array | null {
   if (bytes.length <= SHRINK_ABOVE_BYTES) return null;

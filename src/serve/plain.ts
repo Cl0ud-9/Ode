@@ -29,7 +29,7 @@ interface Rendered extends CardOut { ttl: number; good: boolean }
 async function render(p: Params, env: Env, now: number, cache: Cache, origin: string, ctx: ExecutionContext): Promise<Rendered> {
   const t0 = Date.now();
   if (p.demo) {
-    const { data, seed } = demoCard(p.demo, now);
+    const { data, seed } = demoCard(p.demo, now, p.opts.recent);
     return { ...draw(data, seed, p.opts), state: `demo-${p.demo}`, ttl: TTL.demo, good: false };
   }
   if (p.invalidUser || !p.user) {

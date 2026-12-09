@@ -18,7 +18,7 @@ you will be credited in the notes unless you would rather not be.
 
 Examples of things worth reporting:
 
-- A way to read or leak a deployment's keys (`LASTFM_API_KEY`, `GENIUS_TOKEN`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `YOUTUBE_API_KEY`) or secrets.
+- A way to read or leak a deployment's keys (`LASTFM_API_KEY`, `GENIUS_TOKEN`, `YOUTUBE_API_KEY`) or secrets.
 - A way around the `LISTEN_USER` lock (or `LASTFM_USER`, its older name), so that someone else can spend a deployment's keys or limits.
 - Script or markup injection through a card (a title, an artist, an album, a URL parameter) or through the website.
 - A request that makes a Worker fetch an address it should not (server-side request forgery).

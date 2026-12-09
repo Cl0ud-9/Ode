@@ -181,9 +181,20 @@ git push                   # Cloudflare redeploys on its own
 | `theme` | `expressive`, `minimal`, `terminal` | `expressive` |
 | `mode` | `auto`, `light`, `dark` | `auto` |
 | `scheme` | `content`, `tonal`, `vibrant`, `expressive`, `fidelity`, `mono` | `content` |
+| `recent` | `2`, `3` or `4`: a strip of the covers of the songs played just before this one (expressive theme, ListenBrainz, your own deployment's user) | none |
 | `still` | `1` for no animation | off |
 | `demo` | `playing`, `idle`, `noart`, `empty`, `error` (no key or user needed) | none |
 | `fallback` | `artist`: use the artist's latest release when a track has no official cover (skips the fast path) | placeholder |
+
+### A badge for one line of text
+
+`/api/badge?user=YOU` is a small shields-style badge, "now playing: Artist – Title" in green, or "last played" in grey, for a README line or a profile:
+
+```md
+![now playing](https://YOUR-WORKER.workers.dev/api/badge?user=YOU)
+```
+
+Like the card, it answers only for the user your deployment tracks.
 
 ### Make the card open the song
 
@@ -211,7 +222,6 @@ Ode asks several places for a cover, all at once, and uses the best answer. Thre
 | Source | Set up | Notes |
 |---|---|---|
 | Genius | `npx wrangler secret put GENIUS_TOKEN` (free client access token from [genius.com/api-clients](https://genius.com/api-clients)) | Strong for songs the others lack, including many Indian and regional releases. Its limit belongs to your token, not to a shared IP. |
-| Spotify | `npx wrangler secret put SPOTIFY_CLIENT_ID` and `npx wrangler secret put SPOTIFY_CLIENT_SECRET` (an app from [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard); both are needed; Spotify may ask for a Premium account to create one) | The best fix when iTunes is throttled, which on Cloudflare it often is: Spotify holds nearly every release, independent and regional ones included, and its limit belongs to your app, not to a shared IP. |
 | YouTube | `npx wrangler secret put YOUTUBE_API_KEY` (free key, YouTube Data API v3) | Reads the label's official cover off the artist's auto-generated "Topic" upload. Works from anywhere. Only your own `LISTEN_USER` spends its daily quota. |
 | YouTube Music | nothing | Its own song search, which holds the official art of nearly every release, independent and regional ones included, and answers from Cloudflare where Apple does not. It has no public API, so it is read the way the site's own pages read it, and a change on YouTube's side could stop it; the other sources carry on. |
 | iTunes | nothing | Apple throttles shared cloud IPs, so from Cloudflare it often answers "too many requests". It helps when it answers. |
@@ -265,7 +275,7 @@ To change provider, set `PROVIDER` in `wrangler.toml` (and `LASTFM_API_KEY` as a
 | A "PRIVATE" card that says "Get your own card" | Your username is not in `LISTEN_USER` for this Worker. Fix it in `wrangler.toml` and redeploy. Case does not matter, but the spelling must match. |
 | "All quiet, Nothing played yet" | Nothing has been scrobbled to this account yet, or your scrobbler is sending to a different one. Open `https://listenbrainz.org/user/YOU/` while signed out to see what the public sees. |
 | The card does not change while the page is open | GitHub shows images as they were when the page loaded. Reload the page. Your Worker's own home page does update by itself. |
-| A placeholder instead of the cover | No source had it. Run `npm run covers`, then add Spotify, `GENIUS_TOKEN` and `YOUTUBE_API_KEY` (above). |
+| A placeholder instead of the cover | No source had it. Run `npm run covers`, then add `GENIUS_TOKEN` and `YOUTUBE_API_KEY` (above). |
 | An "OFFLINE" card ("Taking a breather") | The music service was busy or unreachable for a moment (ListenBrainz sometimes shows a "Verifying your browser" page instead of data). The card refreshes on its own. If it stays with Last.fm, check that `LASTFM_API_KEY` is set. |
 | Broken image on GitHub | Open the card address in a browser tab. If it loads there, check that the `<img>` has no spaces in the address and that the snippet's `&` characters are not escaped twice. |
 | It says "playing" when you stopped | Some players never clear the "now playing" flag. After 20 minutes Ode shows the song as last played. |

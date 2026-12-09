@@ -10,12 +10,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 
 ### Added
 
+- **A recent plays strip**: `recent=2` to `4` draws the covers of the songs played just before the current one, small and rounded, beside the pill
+  on the expressive card. The presence object looks them up in the background (the covers are mostly remembered already), keeping only songs
+  that have a cover, and the snippet generator has a "Recent songs strip" choice. ListenBrainz and tracked users only.
+- **`/api/badge?user=`**, a small shields-style SVG of what is playing (or last played), for a README line.
 - **A song's length also comes from YouTube Music** when MusicBrainz has none, so a song playing from ListenBrainz ends when its length is up even for
   independent and regional releases that MusicBrainz lacks. It shares one search with the song's cover.
 - **YouTube Music is a cover source**, keyless and on by default. Apple throttles Cloudflare's shared addresses, so a song only iTunes knew showed a
   placeholder; YouTube Music's own search holds the official art of nearly every release and answers from Cloudflare.
-- **Spotify as an optional cover source** (`SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from a Spotify developer app, which may need a Premium account). Apple throttles Cloudflare's
-  shared addresses, so a song only iTunes knew showed a placeholder; Spotify's limit belongs to your app, not to a shared IP.
 - **`npm run covers` reads ListenBrainz** (no key) as well as Last.fm, following the same `PROVIDER` choice, with `--provider` to force one.
 - **`to=lastfm` on the card's link** opens your Last.fm profile, for those who read ListenBrainz but still scrobble to Last.fm.
   `&lastfm=NAME` names it when it differs from the card's user. The snippet generator has it as "My Last.fm profile".

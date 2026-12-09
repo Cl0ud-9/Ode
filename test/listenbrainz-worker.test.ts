@@ -169,12 +169,12 @@ describe("the presence object with ListenBrainz and no key", () => {
       const p = new Presence(fakeState(), {});
       await snapshot(p);
       // the cover source searches MusicBrainz too (sharing the request when they overlap); either way, more polls add none
-      const after = urls.filter((u) => u.includes("musicbrainz.org/ws/2/recording")).length;
+      const after = urls.filter((u) => u.includes("musicbrainz.org/ws/2/recording") && !u.includes("Earlier")).length;
       expect(after).toBeLessThanOrEqual(2);
       await tick(p);
       await tick(p);
       await tick(p);
-      expect(urls.filter((u) => u.includes("musicbrainz.org/ws/2/recording")).length).toBe(after);
+      expect(urls.filter((u) => u.includes("musicbrainz.org/ws/2/recording") && !u.includes("Earlier")).length).toBe(after);
     });
 
     it("shows the song at once when MusicBrainz is down, then fills in its length and mood once it answers", async () => {
@@ -223,5 +223,39 @@ describe("the presence object with ListenBrainz and no key", () => {
   it("refuses a name ListenBrainz could not have", async () => {
     const p = new Presence(fakeState(), {});
     expect((await p.fetch(new Request("https://presence/snapshot?user=a%20b"))).status).toBe(400);
+  });
+});
+
+describe("the README badge", () => {
+  const ns = () => {
+    const p = new Presence(fakeState(), {});
+    return { idFromName: (n: string) => n, get: () => ({ fetch: (u: string) => p.fetch(new Request(u)) }) } as unknown as DurableObjectNamespace;
+  };
+  const e = () => ({ LISTEN_USER: "Cl0ud-9", PRESENCE: ns() });
+  const badge = (q: string, env = e()) => worker.fetch(new Request(`https://t.dev/api/badge${q}`), env as never, ctx);
+
+  it("says what is playing, as a small SVG that can be cached briefly", async () => {
+    const res = await badge("?user=Cl0ud-9");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("image/svg+xml");
+    expect(res.headers.get("cache-control")).toContain("max-age=20");
+    const svg = await res.text();
+    expect(svg).toContain("now playing");
+    expect(svg).toContain("Band – Air");
+    expect(svg.length).toBeLessThan(2000);
+  });
+
+  it("defaults to the deployment's own user, and escapes what a title says", async () => {
+    reply.now = () => listens([{ playing_now: true, ...song("</text><b>&", "A\"B") }], { playing_now: true });
+    const svg = await (await badge("")).text();
+    expect(svg).not.toContain("<b>");
+    expect(svg).toContain("&lt;/text&gt;");
+    expect(svg).toContain("&quot;");
+  });
+
+  it("answers nothing for anyone else", async () => {
+    const res = await badge("?user=someone");
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("not found");
   });
 });

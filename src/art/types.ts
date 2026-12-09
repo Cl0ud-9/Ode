@@ -8,7 +8,6 @@ export type ArtSource =
   | "lastfm" // the cover that came with the scrobble
   | "lastfm-info" // Last.fm's catalogue (album.getInfo, track.getInfo, album.search)
   | "genius"
-  | "spotify"
   | "ytmusic" // YouTube Music's own search: keyless, official art, answers from Cloudflare
   | "itunes"
   | "musicbrainz" // MusicBrainz and the Cover Art Archive: keyless, answers from anywhere
@@ -44,8 +43,6 @@ export interface ArtOptions {
   lastfmKey?: string;
   /** Genius client access token: a source with its own quota, used when Last.fm has no cover. */
   geniusToken?: string;
-  /** Spotify developer app credentials (client ID and secret): a source with its own quota, not throttled by a shared IP. */
-  spotify?: { id: string; secret: string };
   /** YouTube Data API key: a last resort that reads the official cover off an "Artist - Topic" art track. */
   youtubeKey?: string;
   /** Last resort: use the artist's latest release when the track itself is in no catalogue (edits, mashups). */

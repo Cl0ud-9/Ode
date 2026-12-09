@@ -6,8 +6,8 @@
 //
 // The provider is chosen as the Worker chooses it: PROVIDER (in the environment, .dev.vars or wrangler.toml), else Last.fm when a
 // key is set, else ListenBrainz. Force one with --provider listenbrainz|lastfm.
-// Keys come from the environment or from .dev.vars (the same file `npm run dev` reads): LASTFM_API_KEY, GENIUS_TOKEN,
-// SPOTIFY_CLIENT_ID with SPOTIFY_CLIENT_SECRET, and YOUTUBE_API_KEY. With none of an optional source's keys it is skipped, exactly as on a deployment without them.
+// Keys come from the environment or from .dev.vars (the same file `npm run dev` reads): LASTFM_API_KEY, GENIUS_TOKEN
+// and YOUTUBE_API_KEY. With no Genius or YouTube key those sources are skipped, exactly as on a deployment without them.
 // It asks the sources one song at a time and pauses between songs, since MusicBrainz and iTunes throttle fast callers.
 import { existsSync, readFileSync } from "node:fs";
 import { resolveArt } from "../src/art.ts";
@@ -31,7 +31,7 @@ function secrets(): Record<string, string | undefined> {
       if (m && !line.trim().startsWith("#")) out[m[1]!] = m[2]!.replace(/^["']|["']$/g, "") || undefined;
     }
   }
-  for (const k of ["PROVIDER", "LASTFM_API_KEY", "GENIUS_TOKEN", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "YOUTUBE_API_KEY"]) out[k] = process.env[k] || out[k];
+  for (const k of ["PROVIDER", "LASTFM_API_KEY", "GENIUS_TOKEN", "YOUTUBE_API_KEY"]) out[k] = process.env[k] || out[k];
   return out;
 }
 
@@ -129,7 +129,7 @@ async function main() {
 
   // Only Last.fm names a cover along with each song, so only there is "had a cover already" worth a column.
   const catalogue = provider === "lastfm";
-  const sources = { ...coverOptions({ PROVIDER: provider, LASTFM_API_KEY: env.LASTFM_API_KEY, GENIUS_TOKEN: env.GENIUS_TOKEN, SPOTIFY_CLIENT_ID: env.SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET: env.SPOTIFY_CLIENT_SECRET, YOUTUBE_API_KEY: env.YOUTUBE_API_KEY }, { tracked: true }), ignoreCooldown: true };
+  const sources = { ...coverOptions({ PROVIDER: provider, LASTFM_API_KEY: env.LASTFM_API_KEY, GENIUS_TOKEN: env.GENIUS_TOKEN, YOUTUBE_API_KEY: env.YOUTUBE_API_KEY }, { tracked: true }), ignoreCooldown: true };
   const tally = new Map<string, number>();
   const misses: Item[] = [];
   const rescued: string[] = [];
@@ -150,7 +150,7 @@ async function main() {
   if (misses.length) {
     console.log(`\nNo cover from any source (${misses.length}). Each of these shows a generated placeholder:`);
     for (const m of misses) console.log(`  ${m.track.artist} - ${m.track.title}${m.track.album ? ` (${m.track.album})` : ""}`);
-    const off = (["GENIUS_TOKEN", "SPOTIFY_CLIENT_ID", "YOUTUBE_API_KEY"] as const).filter((k) => !env[k]);
+    const off = (["GENIUS_TOKEN", "YOUTUBE_API_KEY"] as const).filter((k) => !env[k]);
     if (off.length) console.log(`\nNot set, so not asked: ${off.join(", ")}. Each is a free extra source (see the README).`);
   }
 }

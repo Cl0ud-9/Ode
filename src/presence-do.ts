@@ -4,9 +4,10 @@ import { FactsMemo } from "./facts.ts";
 import type { SourceResult } from "./lastfm.ts";
 import type { NowPlaying, Track } from "./model.ts";
 import { endedAt, settle } from "./presence.ts";
-import { isValidUser, providerName, providerOf, providerReady, readNowPlaying, refreshWeekFor, weekKeys } from "./source.ts";
+import { MAX_RECENT, buildRecent, distinctRecent, type RecentPlay } from "./recent.ts";
+import { isValidUser, providerName, providerOf, providerReady, readNowPlaying, readRecent, refreshWeekFor, weekKeys } from "./source.ts";
 import { fetchMood, fetchTrackInfo, type Mood, type TrackInfo } from "./mood.ts";
-import { durableStore, sweepExpired } from "./store.ts";
+import { durableStore, sweepExpired, type Store } from "./store.ts";
 import { hash } from "./util.ts";
 import { localDay, zoneOf, type DayCounts, type WeekStats } from "./week.ts";
 
@@ -28,6 +29,8 @@ export interface Snapshot {
   plays?: number;
   /** The listener's last seven days: plays per day and the streak, drawn on the card when nothing is playing. */
   week?: WeekStats;
+  /** The songs played just before the one on the card, newest first, each with a tiny cover: drawn when a card asks for `recent`. */
+  recent?: RecentPlay[];
   /** Cover sources this object is configured with, e.g. "lastfm+genius+itunes", so a missing one is visible. */
   sources?: string;
   /** Milliseconds: last successful poll, and when the track last changed. */
@@ -67,7 +70,7 @@ const SWEEP_EVERY_MS = 10 * 60_000;
 /** At most one restart for new settings this often, so two versions disagreeing during a rollout cannot loop. */
 const RESTART_AT_MOST_EVERY_MS = 10 * 60_000;
 
-const trackId = (t: Track) => hash(`${t.artist}\u0000${t.title}`);
+const trackId = (t: Pick<Track, "artist" | "title">) => hash(`${t.artist}\u0000${t.title}`);
 
 /**
  * One per tracked user. Its alarm polls Last.fm every few seconds; when the track changes it resolves the cover
@@ -93,6 +96,11 @@ export class Presence {
   // The facts of the song in play when there is no Last.fm to ask (see src/facts.ts).
   private readonly facts = new FactsMemo();
   private weekFailedAt = 0;
+  /** The strip of recent plays and the song it was worked out for, so it is worked out again only when the song changes. */
+  private recent: RecentPlay[] | undefined;
+  private recentFor = "";
+  private recentBusy = false;
+  private recentFailedAt = 0;
   // What the last poll reported to the trace log, so only a change is written (readable with `wrangler tail`).
   private traced = "";
   // The song-length answer for the song Last.fm last named while it was not the one shown (see poll).
@@ -248,6 +256,40 @@ export class Presence {
     console.log(`${providerName(this.env).toLowerCase()} ${raw.status} -> card ${shown.status}: ${raw.track.artist} - ${raw.track.title}, scrobbled ${raw.track.playedAt === null ? "-" : `${nowS - raw.track.playedAt}s ago`}, shown ${shown.track.playedAt === null ? "-" : `${nowS - shown.track.playedAt}s ago`}, length ${len}s`);
   }
 
+  /**
+   * The songs played before this one, with a tiny cover each, worked out in the background when the song changes (the listens are
+   * one more read, and a cover that was not remembered is a lookup, so a poll never waits for it). The card shows it from the next
+   * request on, and the saved snapshot carries it so a restart keeps it. ListenBrainz only; a failure is tried again in two minutes.
+   */
+  private refreshRecentSoon(user: string, current: Track, store: Store): void {
+    const id = String(trackId(current));
+    if (providerOf(this.env) !== "listenbrainz" || this.recentFor === id || this.recentBusy || Date.now() - this.recentFailedAt < 2 * 60_000) return;
+    this.recentBusy = true;
+    const options = coverOptions(this.env, { tracked: true });
+    const job = (async () => {
+      try {
+        const listens = await readRecent(this.env, user, 15);
+        if (!listens) {
+          this.recentFailedAt = Date.now();
+          return;
+        }
+        const cover = (t: Track) => resolveArt(t, fetch, options, artStore(store)).then((r) => r.art);
+        const list = await buildRecent(distinctRecent(listens, current, trackId), cover, MAX_RECENT, 8_000);
+        this.recent = list;
+        this.recentFor = id;
+        if (this.snap) {
+          this.snap = { ...this.snap, ...(list.length ? { recent: list } : { recent: undefined }) };
+          await this.state.storage.put("snap", this.snap);
+        }
+      } catch {
+        this.recentFailedAt = Date.now();
+      } finally {
+        this.recentBusy = false;
+      }
+    })();
+    this.state.waitUntil?.(job);
+  }
+
   /** One poll at a time: a card request arriving mid-poll waits for that poll instead of starting another. */
   private refresh(): Promise<void> {
     this.inflight ??= this.poll().finally(() => {
@@ -340,9 +382,13 @@ export class Presence {
     // The count goes on the card of a song that is not playing (a playing one has its own line to show).
     const shown = np.status === "idle" && plays > 0 ? { ...np, track: { ...np.track, plays } } : np;
     if (this.week === undefined) this.week = (await this.state.storage.get<WeekStats>(weekKeys(this.env).week)) ?? null;
+    this.recent ??= prev?.recent;
+    this.refreshRecentSoon(user, np.track, store);
     if (np.status === "idle") this.refreshWeekSoon(user, nowMs);
     this.trace(res.data, np, len, nowS);
-    const next: Snapshot = { ok: true, np: shown, art, source, tried, mood, len, plays, ...(this.week ? { week: this.week } : {}), sources, checkedAt: nowMs, changedAt: same && prev ? prev.changedAt : nowMs };
+    // Until the strip is worked out for this song, the old one is shown without the song that is now on the card.
+    const recentNow = (this.recent ?? []).filter((r) => trackId(r) !== trackId(np.track));
+    const next: Snapshot = { ok: true, np: shown, art, source, tried, mood, len, plays, ...(this.week ? { week: this.week } : {}), ...(recentNow.length ? { recent: recentNow } : {}), sources, checkedAt: nowMs, changedAt: same && prev ? prev.changedAt : nowMs };
     const changed = !prev || !same || prev.np?.status !== np.status || prev.art !== art || prev.ok !== true || !prev.np || prev.mood !== mood || prev.len !== len || prev.plays !== plays;
     this.snap = next;
     // Persist only when something a card would show has changed (status, track, cover), not on every 5-second tick.

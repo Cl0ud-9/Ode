@@ -142,7 +142,7 @@ describe("the website", () => {
     for (const to of ["song", "spotify", "youtube", "apple", "none"]) expect(html).toContain(`<option value="${to}">`);
     // The song and search choices go through the Worker's /api/go, which sends the click to whatever is on the card then.
     expect(app).toContain("`${base}/api/go?${new URLSearchParams({ user, to })}`");
-    expect(app).toContain('["f-theme", "f-style", "f-mode", "f-link"].forEach');
+    expect(app).toContain('["f-theme", "f-style", "f-mode", "f-link", "f-recent"].forEach');
   });
 
   it("cross-fades the whole page when a colour style is chosen, instead of easing every surface", () => {

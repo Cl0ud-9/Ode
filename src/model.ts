@@ -1,4 +1,5 @@
 import type { Mood } from "./mood.ts";
+import type { RecentPlay } from "./recent.ts";
 import type { WeekStats } from "./week.ts";
 
 export const APP_NAME = "Ode";
@@ -57,6 +58,8 @@ export interface CardOptions {
   clearCorners?: boolean;
   /** Colour style (Material You scheme variant); "content" when unset. */
   style?: Style;
+  /** How many of the songs played before this one to show beside the name (0 to 4); none when unset. Expressive theme only. */
+  recent?: number;
 }
 
 /** Everything a renderer needs; art is already embedded and palette resolved. */
@@ -75,4 +78,6 @@ export interface CardData {
   mood?: Mood;
   /** The listener's last seven days, drawn under the album line when nothing is playing. */
   week?: Pick<WeekStats, "bars" | "total" | "streak" | "day">;
+  /** The songs played just before this one, newest first, for the strip of recent plays. */
+  recent?: RecentPlay[];
 }

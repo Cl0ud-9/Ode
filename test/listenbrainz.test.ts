@@ -138,3 +138,18 @@ describe("USERNAME_RE", () => {
     for (const bad of ["", "-a", ".a", "a b", "a/b", "a?b=1", "a&b", "../x", "x".repeat(65), "naïve"]) expect(USERNAME_RE.test(bad)).toBe(false);
   });
 });
+
+describe("fetchRecentTracks", () => {
+  it("lists the latest listens, newest first, with when each was heard", async () => {
+    const { fetchRecentTracks } = await import("../src/listenbrainz.ts");
+    let asked = "";
+    const out = await fetchRecentTracks("Cl0ud-9", 3, async (u) => { asked = String(u); return Response.json(listenBody(heard("B", "X", 200), heard("A", "Y", 100))); });
+    expect(asked).toContain("/listens?count=3");
+    expect(out?.map((t) => [t.title, t.artist, t.playedAt])).toEqual([["B", "X", 200], ["A", "Y", 100]]);
+  });
+  it("gives null when ListenBrainz cannot answer", async () => {
+    const { fetchRecentTracks } = await import("../src/listenbrainz.ts");
+    expect(await fetchRecentTracks("u", 5, async () => new Response("", { status: 503 }))).toBeNull();
+    expect(await fetchRecentTracks("u", 5, () => Promise.reject(new Error("down")))).toBeNull();
+  });
+});

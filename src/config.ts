@@ -14,9 +14,6 @@ export interface Env {
   ART?: KVNamespace;
   /** Optional Genius client access token: another cover source, with its own quota. */
   GENIUS_TOKEN?: string;
-  /** Optional Spotify developer app credentials (both): a cover source with its own quota, for songs the keyless ones lack. */
-  SPOTIFY_CLIENT_ID?: string;
-  SPOTIFY_CLIENT_SECRET?: string;
   /** Optional YouTube Data API key: a last-resort cover source (official art from "Artist - Topic" uploads). */
   YOUTUBE_API_KEY?: string;
   /** The website's static files (site/), served by Cloudflare (wrangler.toml `assets`). */
@@ -35,7 +32,7 @@ export interface Env {
 }
 
 /** The secrets Ode reads. */
-export type SecretName = "LASTFM_API_KEY" | "GENIUS_TOKEN" | "YOUTUBE_API_KEY" | "SPOTIFY_CLIENT_ID" | "SPOTIFY_CLIENT_SECRET";
+export type SecretName = "LASTFM_API_KEY" | "GENIUS_TOKEN" | "YOUTUBE_API_KEY";
 export type Secrets = Partial<Record<SecretName, string>>;
 /** What a presence object is configured with: the secrets and the version of the code it runs. */
 export type Settings = Secrets & Pick<Env, "CF_VERSION_METADATA" | "TIMEZONE" | "PROVIDER">;
@@ -55,13 +52,6 @@ export const isTracked = (env: Tracking, user: string) => trackedUsers(env).some
 export const servesUser = (env: Tracking & Pick<Env, "OPEN_TO_ALL">, user: string) =>
   env.OPEN_TO_ALL?.trim().toLowerCase() === "true" || isTracked(env, user);
 
-/** Spotify's two credentials, or undefined unless both are set. */
-const spotifyKeys = (env: Secrets): { id: string; secret: string } | undefined => {
-  const id = secret(env, "SPOTIFY_CLIENT_ID");
-  const key = secret(env, "SPOTIFY_CLIENT_SECRET");
-  return id && key ? { id, secret: key } : undefined;
-};
-
 /**
  * Which cover sources a card may use. YouTube has a small daily quota that belongs to the owner, so only the
  * owner's tracked users spend it: otherwise anyone could drain it by asking this Worker for random users' cards.
@@ -73,14 +63,13 @@ export function coverOptions(env: Secrets & ProviderEnv, opts: { tracked: boolea
     // still set, is not spent on covers.
     lastfmKey: providerOf(env) === "lastfm" ? secret(env, "LASTFM_API_KEY") : undefined,
     geniusToken: secret(env, "GENIUS_TOKEN"),
-    spotify: spotifyKeys(env),
     youtubeKey: opts.tracked ? secret(env, "YOUTUBE_API_KEY") : undefined,
     artistCover: opts.artistCover,
   };
 }
 
 /** The cover sources a set of options will ask, for the trace: "lastfm+genius+itunes+ytmusic+musicbrainz+youtube". */
-export const sourceList = (o: ArtOptions) => [o.lastfmKey ? "lastfm" : "", o.geniusToken ? "genius" : "", o.spotify ? "spotify" : "", "itunes", "ytmusic", "musicbrainz", o.youtubeKey ? "youtube" : ""].filter(Boolean).join("+");
+export const sourceList = (o: ArtOptions) => [o.lastfmKey ? "lastfm" : "", o.geniusToken ? "genius" : "", "itunes", "ytmusic", "musicbrainz", o.youtubeKey ? "youtube" : ""].filter(Boolean).join("+");
 
 /**
  * A fingerprint of the secrets (a hash, never the values) and the deployed version, so a presence object can tell
@@ -88,6 +77,6 @@ export const sourceList = (o: ArtOptions) => [o.lastfmKey ? "lastfm" : "", o.gen
  * run for days: measured, neither `wrangler secret put` nor a deploy restarted it.
  */
 export function settingsPrint(env: Settings): string {
-  const secrets = (["LASTFM_API_KEY", "GENIUS_TOKEN", "YOUTUBE_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"] as const).map((n) => secret(env, n) ?? "");
+  const secrets = (["LASTFM_API_KEY", "GENIUS_TOKEN", "YOUTUBE_API_KEY"] as const).map((n) => secret(env, n) ?? "");
   return hash([...secrets, env.PROVIDER?.trim() ?? "", env.CF_VERSION_METADATA?.id ?? ""].join("\u0000")).toString(36);
 }

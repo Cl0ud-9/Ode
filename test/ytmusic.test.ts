@@ -89,3 +89,26 @@ describe("YouTube Music as a cover source", () => {
     expect((await resolveArt(track, html as typeof fetch, {})).tried).toContain("ytmusic:bad-reply");
   });
 });
+
+describe("the layout tripwire", () => {
+  it("warns once when the search answers but no song can be read, and not for an ordinary miss", async () => {
+    const { vi } = await import("vitest");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const unreadable = async (u: string | URL | Request) =>
+        new URL(String(u)).hostname === "music.youtube.com" ? Response.json({ contents: { x: [{ musicResponsiveListItemRenderer: { somethingNew: true } }] } }) : new Response("", { status: 429 });
+      await resolveArt(track, unreadable as typeof fetch, {});
+      await resolveArt({ ...track, title: "Other Song" }, unreadable as typeof fetch, {});
+      expect(warn).toHaveBeenCalledTimes(1); // the second is within ten minutes of the first
+      expect(String(warn.mock.calls[0]?.[0])).toContain("ytmusic");
+
+      // a search that lists songs, none of them this one, is just a miss
+      resetYoutubeMusic();
+      warn.mockClear();
+      await resolveArt(track, world([row("Another Song", "Someone • Else • 3:00")]) as typeof fetch, {});
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});

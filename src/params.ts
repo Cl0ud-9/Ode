@@ -1,5 +1,6 @@
 import { USERNAME_RE } from "./lastfm.ts";
 import { DEMOS, type Demo } from "./demo.ts";
+import { MAX_RECENT } from "./recent.ts";
 import { MODES, STYLES, THEMES, type CardOptions, type Mode, type Style, type Theme } from "./model.ts";
 
 export interface Params {
@@ -33,6 +34,7 @@ export function parseParams(url: URL, isUser: (name: string) => boolean = (n) =>
       still,
       clearCorners: (q.get("corners") ?? "").toLowerCase() === "clear",
       style: pick<Style>(STYLES, (q.get("scheme") ?? "").toLowerCase(), "content"),
+      recent: Math.min(MAX_RECENT, Math.max(0, Math.floor(Number(q.get("recent"))) || 0)),
     },
   };
 }
@@ -40,5 +42,5 @@ export function parseParams(url: URL, isUser: (name: string) => boolean = (n) =>
 /** Normalised cache key: only recognised params, in a fixed order, so `?x=1` cannot bust the cache. */
 export function cacheKey(origin: string, p: Params): string {
   const id = p.demo ? `demo-${p.demo}` : `u-${(p.user ?? "").toLowerCase()}`;
-  return `${origin}/__cache/${id}/${p.opts.theme}/${p.opts.mode}/${p.opts.still ? "still" : "live"}/${p.artistCover ? "ac" : "noac"}/${p.opts.clearCorners ? "clear" : "gh"}/${p.opts.style ?? "content"}`;
+  return `${origin}/__cache/${id}/${p.opts.theme}/${p.opts.mode}/${p.opts.still ? "still" : "live"}/${p.artistCover ? "ac" : "noac"}/${p.opts.clearCorners ? "clear" : "gh"}/${p.opts.style ?? "content"}${p.demo ? `/r${p.opts.recent ?? 0}` : ""}`;
 }

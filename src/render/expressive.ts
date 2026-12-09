@@ -19,6 +19,11 @@ const WEEK_BAR_STEP = 15;
 const WEEK_BAR_MAX = 20;
 const WEEK_CHIP_H = 32;
 
+/** The strip of recent plays: small rounded covers in the pill's row, newest at the right edge. */
+const STRIP_SIZE = 36;
+const STRIP_GAP = 8;
+const stripWidth = (n: number) => (n > 0 ? n * STRIP_SIZE + (n - 1) * STRIP_GAP : 0);
+
 /**
  * The idle card's last row: seven small bars (plays per day, today on the right and brightest), the week's total, and a chip
  * with the streak when it is two days or more. Sits below the album line, where the wave is while playing. The bars, the total
@@ -123,10 +128,27 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
     : `<path class="${fill("primaryContainer")}" d="${cookie}"/>` +
       `<path class="${fill("onPrimaryContainer")}" d="${notePath(CX - 22, CY - 34, 1)}"/>`;
 
-  // The viewer's name, top right, when it fits beside the pill.
+  // The songs played before this one, as far as they fit beside the pill (a long pill leaves room for fewer).
+  let strip = (d.recent ?? []).slice(0, opts.recent ?? 0);
+  while (strip.length && pillW + 16 + stripWidth(strip.length) > COL_W) strip = strip.slice(0, -1);
+  const stripLeft = COL_X + COL_W - stripWidth(strip.length);
+  const recent = strip
+    .map((r, i) => {
+      const x = COL_X + COL_W - (i + 1) * STRIP_SIZE - i * STRIP_GAP;
+      const y = 26 + (44 - STRIP_SIZE) / 2;
+      return (
+        `<clipPath id="rp${i}"><rect x="${x}" y="${y}" width="${STRIP_SIZE}" height="${STRIP_SIZE}" rx="10"/></clipPath>` +
+        `<image href="${esc(r.thumb)}" x="${x}" y="${y}" width="${STRIP_SIZE}" height="${STRIP_SIZE}" preserveAspectRatio="xMidYMid slice" clip-path="url(#rp${i})"/>` +
+        `<rect x="${x}" y="${y}" width="${STRIP_SIZE}" height="${STRIP_SIZE}" rx="10" fill="none" class="${stroke("onSurface")}" stroke-width="1.5" opacity=".2"/>`
+      );
+    })
+    .join("");
+
+  // The viewer's name, top right, when it fits beside the pill (and the strip, which takes the right edge).
+  const handleRight = strip.length ? stripLeft - 16 : COL_X + COL_W;
   // Prefer 24px; step down to 20px for a long name before giving up on showing it.
   const handleText = d.user ? `@${d.user}` : "";
-  const handleRoom = COL_W - pillW - 20;
+  const handleRoom = handleRight - COL_X - pillW - 20;
   const HANDLE_PX = [24, 22, 20].find((px) => textEm(handleText) * px <= handleRoom) ?? 0;
   const handle = handleText && HANDLE_PX ? esc(handleText) : "";
   const week = hasWeek && d.week ? weekRow(d.week, !hasMeta) : "";
@@ -154,8 +176,9 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
     `<text x="${PILL_PAD + pillIcon}" y="29" textLength="${pillTextW}" lengthAdjust="spacing" font-family="${SANS}" font-size="${PILL_PX}" font-weight="700" letter-spacing="${TRACKING}" class="${fill("onPrimaryContainer")}">${esc(pillText)}</text>` +
     `</g>` +
     (handle
-      ? `<text x="${COL_X + COL_W}" y="56" text-anchor="end" font-family="${SANS}" font-size="${HANDLE_PX}" font-weight="500" class="${fill("onVariant")}">${handle}</text>`
+      ? `<text x="${handleRight}" y="56" text-anchor="end" font-family="${SANS}" font-size="${HANDLE_PX}" font-weight="500" class="${fill("onVariant")}">${handle}</text>`
       : "") +
+    recent +
     titleLines
       .map((l, i) => `<text x="${COL_X}" y="${titleYs[i]}" font-family="${SANS}" font-size="${titlePx}" font-weight="800" class="${fill("onSurface")}">${esc(l)}</text>`)
       .join("") +

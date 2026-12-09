@@ -68,7 +68,16 @@ const sized = (url: string, px: number) => (/=w\d+-h\d+/.test(url) ? url.replace
 const SHARE_MS = 30_000;
 const searches = new Map<string, { at: number; found: Promise<Song[]> }>();
 /** For tests. */
-export const resetYoutubeMusic = () => searches.clear();
+export const resetYoutubeMusic = () => (searches.clear(), (warnedAt = 0));
+
+/** The tripwire: a warning is written at most this often. */
+const WARN_EVERY_MS = 10 * 60_000;
+let warnedAt = 0;
+function warn(why: string): void {
+  if (Date.now() - warnedAt < WARN_EVERY_MS) return;
+  warnedAt = Date.now();
+  console.warn(`ytmusic: ${why}; its page layout may have changed, so covers and lengths from it may stop`);
+}
 
 async function ask(query: string, fetcher: typeof fetch): Promise<unknown> {
   const body = { context: { client: { clientName: "WEB_REMIX", clientVersion: "1.20241127.01.00", hl: "en", gl: "US" } }, query, params: SONGS_ONLY };
@@ -102,9 +111,14 @@ export function searchSongs(track: Pick<Track, "title" | "artist">, fetcher: typ
   const held = searches.get(id);
   if (held && Date.now() - held.at < SHARE_MS) return held.found;
   const wanted = core(track.title);
-  const found = ask(`${track.artist} ${short}`, fetcher).then((answer) =>
-    rows(answer).map(songOf).filter((s): s is Song => !!s && core(s.title) === wanted && s.artists.some((a) => sameArtist(a, track.artist))),
-  );
+  const found = ask(`${track.artist} ${short}`, fetcher).then((answer) => {
+    const listed = rows(answer);
+    const readable = listed.map(songOf).filter((s): s is Song => !!s);
+    // The search answered, yet not one song could be read from it: the page's layout has probably changed, and covers and lengths
+    // from here would silently stop. One line, at most every ten minutes, so `wrangler tail` shows it.
+    if (answer && !readable.length) warn(listed.length ? `${listed.length} rows came back and none could be read` : "the answer listed no songs");
+    return readable.filter((s) => core(s.title) === wanted && s.artists.some((a) => sameArtist(a, track.artist)));
+  });
   const entry = { at: Date.now(), found };
   searches.set(id, entry);
   found.catch(() => {

@@ -5,7 +5,6 @@ import { BadImage, Throttled } from "./http.ts";
 import { core, norm } from "./match.ts";
 import { fromGenius } from "./sources/genius.ts";
 import { fromItunes } from "./sources/itunes.ts";
-import { fromSpotify } from "./sources/spotify.ts";
 import { fromYoutubeMusic } from "./sources/ytmusic.ts";
 import { fromLastfm, loadArt } from "./sources/lastfm.ts";
 import { fromMusicBrainz } from "./sources/musicbrainz.ts";
@@ -101,8 +100,6 @@ export async function resolveArt(
   const sources: Source[] = [];
   if (opts.lastfmKey) sources.push({ name: "lastfm-info", find: () => fromLastfm(track, opts.lastfmKey!, fetcher) });
   if (opts.geniusToken) sources.push({ name: "genius", find: () => fromGenius(track, opts.geniusToken!, fetcher) });
-  // Spotify, with a free developer app's credentials: its limit belongs to the app, so it answers where Apple's shared-IP limit does not.
-  if (opts.spotify) sources.push({ name: "spotify", find: () => fromSpotify(track, opts.spotify!, fetcher) });
   // From Cloudflare Apple often throttles or is slow, and a slow source above would hold back a found cover.
   sources.push({ name: "itunes", find: () => fromItunes(track, fetcher, opts) });
   // Keyless, and answers from Cloudflare where Apple does not: YouTube Music's search holds the official art of nearly every release.

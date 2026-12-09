@@ -50,6 +50,5 @@ TIMEZONE = "Asia/Kolkata"
 
 # Secrets (never commit). ListenBrainz needs none. Only with PROVIDER = "lastfm": npx wrangler secret put LASTFM_API_KEY
 # Optional, for more covers: npx wrangler secret put GENIUS_TOKEN
-# Optional, for more covers (a Spotify developer app, which may need Premium; both are needed): npx wrangler secret put SPOTIFY_CLIENT_ID, then SPOTIFY_CLIENT_SECRET
 # Optional, last-resort covers from YouTube "Topic" uploads: npx wrangler secret put YOUTUBE_API_KEY
 # Local dev: put any of these in .dev.vars (see .dev.vars.example)

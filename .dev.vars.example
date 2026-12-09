@@ -5,8 +5,5 @@
 # LASTFM_API_KEY=
 # Optional: more covers (free client access token from https://genius.com/api-clients).
 GENIUS_TOKEN=
-# Optional: more covers, from Spotify's catalogue (an app from https://developer.spotify.com/dashboard, which may need a Premium account). Both are needed.
-SPOTIFY_CLIENT_ID=
-SPOTIFY_CLIENT_SECRET=
 # Optional: last-resort covers from the artist's YouTube Topic uploads (free key, YouTube Data API v3).
 YOUTUBE_API_KEY=

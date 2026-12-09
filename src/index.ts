@@ -1,6 +1,7 @@
 import { isTracked, settingsPrint, trackedUsers, type Env } from "./config.ts";
 import { parseParams } from "./params.ts";
 import { isValidUser, providerReady } from "./source.ts";
+import { badgeResponse } from "./serve/badge.ts";
 import { goResponse } from "./serve/go.ts";
 import { svgResponse, type CardOut } from "./serve/http.ts";
 import { sitePage } from "./serve/page.ts";
@@ -74,6 +75,8 @@ export default {
         return handleCard(req, env, ctx);
       case "/api/key":
         return handleKey(req, env, ctx);
+      case "/api/badge":
+        return badgeResponse(url, env);
       case "/api/go":
         return goResponse(url, env);
       case "/api/theme":

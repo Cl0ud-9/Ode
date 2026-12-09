@@ -1289,6 +1289,7 @@ function generator() {
     if ($("f-theme").value !== "expressive") p.set("theme", $("f-theme").value);
     if ($("f-style").value !== "content") p.set("scheme", $("f-style").value);
     if ($("f-mode").value !== "auto") p.set("mode", $("f-mode").value);
+    if ($("f-recent").value !== "0" && $("f-theme").value === "expressive") p.set("recent", $("f-recent").value);
     const src = `${base}/api/now?${p}`;
     // Where a click leads: the listener's profile (the default), or whatever song the card shows. The Worker sends the visitor on, so
     // the profile is the right one for the deployment's provider (ListenBrainz or Last.fm) without the page having to know which.
@@ -1313,7 +1314,7 @@ function generator() {
   // Typing updates the snippet at once (animating every keystroke would flicker); a choice (a menu, the format
   // switch) morphs it.
   ["f-worker", "f-user"].forEach((id) => $(id).addEventListener("input", () => update()));
-  ["f-theme", "f-style", "f-mode", "f-link"].forEach((id) => $(id).addEventListener("change", () => update(true)));
+  ["f-theme", "f-style", "f-mode", "f-link", "f-recent"].forEach((id) => $(id).addEventListener("change", () => update(true)));
   $("format-group").addEventListener("click", (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;

@@ -1,5 +1,6 @@
 import * as lastfm from "./lastfm.ts";
 import * as listenbrainz from "./listenbrainz.ts";
+import type { Track } from "./model.ts";
 import { refreshWeek, refreshWeekListenBrainz, type DayCounts, type WeekStats } from "./week.ts";
 
 /** Where the listening comes from. ListenBrainz needs no key; Last.fm needs the owner's key (and, since 1 Dec 2026, Last.fm Pro). */
@@ -31,6 +32,14 @@ export function readNowPlaying(env: ProviderEnv, user: string, fetcher: typeof f
   if (providerOf(env) === "listenbrainz") return listenbrainz.fetchNowPlaying(user, fetcher);
   const key = env.LASTFM_API_KEY?.trim();
   return key ? lastfm.fetchNowPlaying(user, key, fetcher) : Promise.resolve({ ok: false, reason: "upstream" });
+}
+
+/**
+ * The listener's newest plays as tracks, newest first, or null when they could not be read or the provider cannot say. Only
+ * ListenBrainz is read for this; the strip of recent plays is not drawn for Last.fm.
+ */
+export function readRecent(env: ProviderEnv, user: string, count: number, fetcher: typeof fetch = fetch): Promise<Track[] | null> {
+  return providerOf(env) === "listenbrainz" ? listenbrainz.fetchRecentTracks(user, count, fetcher) : Promise.resolve(null);
 }
 
 /** Where a presence object keeps its day counts and week: apart for each provider, so counts from two services are never mixed. */

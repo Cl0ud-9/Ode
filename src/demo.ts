@@ -3,7 +3,9 @@ import type { Art } from "./art.ts";
 import { decodeToRgba } from "./art.ts";
 import { dataForFailure, dataForTrack } from "./card.ts";
 import type { CardData } from "./model.ts";
+import type { RecentPlay } from "./recent.ts";
 import { seedFromPixels, type Seed } from "./palette.ts";
+import { thumbOf } from "./recent.ts";
 import { bytesToBase64 } from "./util.ts";
 
 /** The idle demo's week: 31 plays over seven days, a six-day streak ending today. */
@@ -44,7 +46,14 @@ function demoArt(): Art {
   return { dataUri: `data:image/png;base64,${bytesToBase64(png)}`, seed: seedFromPixels(px.data, px.width, px.height)! };
 }
 
-export function demoCard(kind: Demo, now: number): { data: CardData; seed: Seed | null } {
+/** Three earlier songs for the demo strip, each a differently tinted copy of the demo cover. */
+function demoRecent(n: number): RecentPlay[] {
+  const names = [["Paper Lanterns", "Velvet Coast"], ["Static Bloom", "Nine Fathoms"], ["Slow Orbit", "The Harbour Lights"], ["Afterglow", "Kite & Key"]];
+  const thumb = thumbOf(demoArt().dataUri);
+  return thumb ? names.slice(0, Math.max(0, Math.min(n, names.length))).map(([title, artist]) => ({ title: title!, artist: artist!, thumb })) : [];
+}
+
+export function demoCard(kind: Demo, now: number, recent = 0): { data: CardData; seed: Seed | null } {
   const track = {
     title: "Midnight Tide Overdrive",
     artist: "The Harbour Lights",
@@ -53,9 +62,9 @@ export function demoCard(kind: Demo, now: number): { data: CardData; seed: Seed 
   };
   switch (kind) {
     case "playing":
-      return dataForTrack({ user: "cloud9", status: "playing", track: { ...track, playedAt: null } }, demoArt(), now);
+      return dataForTrack({ user: "cloud9", status: "playing", track: { ...track, playedAt: null } }, demoArt(), now, undefined, undefined, demoRecent(recent));
     case "idle":
-      return dataForTrack({ user: "cloud9", status: "idle", track: { ...track, playedAt: now - 3 * 3600, plays: 42 } }, demoArt(), now, undefined, DEMO_WEEK);
+      return dataForTrack({ user: "cloud9", status: "idle", track: { ...track, playedAt: now - 3 * 3600, plays: 42 } }, demoArt(), now, undefined, DEMO_WEEK, demoRecent(recent));
     case "noart":
       return dataForTrack({ user: "cloud9", status: "playing", track: { ...track, playedAt: null } }, null, now);
     case "empty":

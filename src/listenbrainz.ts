@@ -1,4 +1,5 @@
 import type { SourceResult } from "./lastfm.ts";
+import type { Track } from "./model.ts";
 
 const API = "https://api.listenbrainz.org/1/user";
 
@@ -102,6 +103,25 @@ export async function fetchListenTimes(user: string, before: number | null, fetc
     return { ok: true, times };
   } catch {
     return { ok: false };
+  }
+}
+
+/**
+ * The newest listens of a user as tracks, newest first, or null when they could not be read (an outage, a bot check, nonsense).
+ * Cover art is left empty, as for the playing song; the other cover sources find it.
+ */
+export async function fetchRecentTracks(user: string, count: number, fetcher: typeof fetch = fetch): Promise<Track[] | null> {
+  try {
+    const got = await read(`${API}/${encodeURIComponent(user)}/listens?count=${Math.max(1, Math.min(100, Math.floor(count)))}`, fetcher);
+    const listens = got.ok ? listensOf(got.json) : null;
+    if (!listens) return null;
+    return listens.filter(named).map((l) => {
+      const at = Number(l.listened_at);
+      const m = l.track_metadata;
+      return { title: m.track_name.trim(), artist: m.artist_name.trim(), album: m.release_name?.trim() ?? "", artUrl: null, playedAt: Number.isFinite(at) && at > 0 ? at : null };
+    });
+  } catch {
+    return null;
   }
 }
 
