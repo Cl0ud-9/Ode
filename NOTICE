@@ -34,6 +34,13 @@ Website effects: the liquid hero card (site/liquid.js) is a plain-JavaScript por
 Hero" by Guglielmo Giannattasio (https://guglielmogiannattasio.it), and the footer wordmark (site/halftone.js) is a
 port of "Halftone Wordmark Footer", both published on 21st.dev.
 
+Website comic lettering (site/fonts/Bangers*.woff2): Bangers, The Bangers Project Authors, SIL Open Font
+Licence 1.1 (site/fonts/Bangers-OFL.txt). The expressive card carries a subset of it (src/render/comic-font.ts) for its title.
+
+Website cassette (site/cassette.js): drawn with three.js 0.188.0 (site/vendor/three.js), MIT licence,
+Copyright 2010-2026 Three.js Authors (site/vendor/three-LICENSE.txt). Its song previews are Apple's, played from Apple's
+servers by the visitor's browser beside a link to Apple Music, and belong to their rights holders.
+
 Listening data shown by a deployment comes from ListenBrainz (https://listenbrainz.org), or from Last.fm when that is chosen.
 Album art and track metadata come from Genius, Apple's iTunes Search, MusicBrainz and the Cover Art Archive, Last.fm
 (when it is the provider) and YouTube art tracks, and belong to their respective rights holders.

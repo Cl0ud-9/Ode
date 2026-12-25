@@ -1,7 +1,9 @@
 // Ode's website. The page wears the colours of the song on the live card: it reads the card's palette from
 // /api/theme and rewrites the Material role tokens; CSS fades every surface to the new colours.
 
+import { calm } from "./calm.js";
 import { FAST_FOR, pollDelay } from "./pace.js";
+import { preview } from "./preview.js";
 
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -103,7 +105,9 @@ const MOOD_PACE = { calm: "70s", steady: "48s", lively: "34s", intense: "24s" };
 const MOOD_SPIN = { calm: "6s", steady: "4s", lively: "2.8s", intense: "2s" };
 const MOOD_BEAT = { calm: "1.4s", steady: "1s", lively: "0.75s", intense: "0.55s" };
 
+let player = null;
 function describe(t) {
+  player?.track(t);
   const playing = t.kind === "playing";
   $("live").classList.toggle("playing", playing && !!state.owner);
   const song = t.title ? `${t.title} · ${t.artist}` : "";
@@ -111,6 +115,9 @@ function describe(t) {
   else if (playing) { $("live-label").textContent = "Live"; $("live-song").textContent = song; }
   else if (t.kind === "idle") { $("live-label").textContent = "Last played"; $("live-song").textContent = song; }
   else { $("live-label").textContent = "Quiet"; $("live-song").textContent = ""; }
+  // The back ribbon names the same song.
+  const named = state.owner && (playing || t.kind === "idle") ? `${playing ? "Now playing" : "Last played"}: ${song}` : "Your music, live";
+  for (const el of document.querySelectorAll(".now-ribbon")) if (el.textContent !== named) el.textContent = named;
   $("hero-card").alt = t.title ? `${playing ? "Now playing" : "Last played"}: ${t.title} by ${t.artist}` : "A now-playing card";
   state.mood = playing && MOOD_PACE[t.mood] ? t.mood : "steady";
   const root = document.documentElement;
@@ -361,7 +368,10 @@ async function start() {
     // phone, and a tap that has to wait for that feels broken. Nothing changes on screen until someone comes near the card
     // (then it takes over, see stillHero). Where memory is short it is built on the first hover or touch instead.
     const hero = document.querySelector(".hero");
-    hero.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && startLiquid(), { passive: true });
+    // Scrolling under a resting mouse also "enters" the hero, so this waits for the page to be still; a mouse that has
+    // reached the card itself is not kept waiting.
+    hero.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && calm(300).then(startLiquid), { passive: true });
+    hero.addEventListener("pointermove", (e) => !liquidStarted && e.pointerType === "mouse" && nearCard(e) && startLiquid(), { passive: true });
     hero.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return startLiquid();
       // A touch away from the card is only someone scrolling.
@@ -372,14 +382,13 @@ async function start() {
     }, { passive: true });
     hero.addEventListener("focusin", startLiquid, { once: true, passive: true });
     if ((navigator.deviceMemory || 4) > 2) {
-      const arm = () => (document.hidden ? document.addEventListener("visibilitychange", arm, { once: true }) : startLiquid());
-      const later = () => setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(arm, { timeout: 4000 }) : arm()), 2500);
+      const later = () => setTimeout(() => calm(900).then(startLiquid), 2500);
       if (document.readyState === "complete") later();
       else addEventListener("load", later, { once: true });
     }
     if ("requestIdleCallback" in window) requestIdleCallback(() => import("./liquid.js").catch(() => {}), { timeout: 6000 });
     // A mouse that is already on the hero (the page was refreshed under it) has said so: build the card for it now.
-    if (hover.in) startLiquid();
+    if (hover.in) calm(300).then(startLiquid);
   }
 }
 
@@ -407,7 +416,8 @@ function watchHover() {
 // The hero card, liquid (liquid.js): loads after the page is up, only with WebGL2 and float render targets, and not
 // when motion is unwelcome or data is being saved. Everywhere else the card simply stays the card.
 let liquid = null, liquidSrc = "", liquidReady = false, liquidStarted = false, wantTakeOver = false, pokeAt = null;
-const canLiquid = () => !reduced && !navigator.connection?.saveData && !!document.createElement("canvas").getContext("webgl2");
+// (Asking for a context to find out costs as much as making one; a browser that then refuses it keeps the plain card.)
+const canLiquid = () => !reduced && !navigator.connection?.saveData && "WebGL2RenderingContext" in window;
 function startLiquid() {
   if (liquidStarted) return;
   liquidStarted = true;
@@ -603,17 +613,57 @@ function tempoWaves() {
   near.observe($("tempos"));
 }
 
-/** Splits the story sentence into words, numbered so each lights up a moment after the one before. */
+/** Splits the story paragraph into words, so each can be lit on its own. */
 function splitWords(el) {
   const words = el.textContent.trim().split(/\s+/);
   el.textContent = "";
   words.forEach((w, i) => {
     const span = document.createElement("span");
     span.className = "w";
-    span.style.setProperty("--i", String(i));
     span.textContent = w;
     el.append(span, i < words.length - 1 ? " " : "");
   });
+}
+
+/** Lights the story's words in reading order as the page is scrolled. The page moves as it always does; the light follows the
+    scroll with a short ease, so a mouse wheel's jumps sweep through the words one by one. */
+function readingLight(el) {
+  if (reduced) return;
+  const words = [...el.querySelectorAll(".w")];
+  const EDGE = 2; // how many words are part-lit at the leading edge
+  const EASE_MS = 140;
+  let shown = 0, frame = 0, last = 0, near = !("IntersectionObserver" in window);
+  const written = [];
+  // From nothing lit with the paragraph's top low on the screen, to all lit by the time it is a fifth of the way down, while
+  // the whole of it is still comfortably in view.
+  const target = () => Math.min(1, Math.max(0, (0.85 - el.getBoundingClientRect().top / innerHeight) / 0.65)) * (words.length + EDGE);
+  const clamp = (v) => Math.min(1, Math.max(0, v));
+  const paint = () => words.forEach((w, i) => {
+    // The glow rises as the light enters the word (nothing before that) and fades more slowly behind it.
+    const past = shown - i - 1;
+    const lit = clamp((shown - i) / EDGE).toFixed(3), hot = clamp(past < 0 ? 1 + past : 1 - past / 1.6).toFixed(3);
+    if (written[i] === `${lit} ${hot}`) return;
+    written[i] = `${lit} ${hot}`;
+    w.style.setProperty("--lit", lit);
+    w.style.setProperty("--hot", hot);
+  });
+  const step = (now) => {
+    const goal = target(), dt = Math.min(64, now - last);
+    last = now;
+    shown += (goal - shown) * (1 - Math.exp(-dt / EASE_MS));
+    const settled = Math.abs(goal - shown) < 0.02;
+    if (settled) shown = goal;
+    paint();
+    frame = settled ? 0 : requestAnimationFrame(step);
+  };
+  const wake = () => { if (frame || !near) return; last = performance.now(); frame = requestAnimationFrame(step); };
+  el.classList.add("reading");
+  shown = target();
+  paint();
+  addEventListener("scroll", wake, { passive: true });
+  addEventListener("resize", wake, { passive: true });
+  // Far from it, its place on the page is not asked for: asking lays out a section the browser was leaving alone.
+  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) wake(); }, { rootMargin: "100% 0px" }).observe(el);
 }
 
 /** Marks a button pressed in its group and slides the group's indicator to it. */
@@ -905,16 +955,18 @@ function pointerDetails() {
     Screen readers keep the plain heading through its label. */
 function splitHeading(h) {
   const label = h.textContent.trim().replace(/\s+/g, " ");
-  const words = label.split(" ");
+  // (A word inside <em> keeps the accent it had.)
+  const words = [...h.childNodes].flatMap((node) => node.textContent.split(/\s+/).filter(Boolean).map((text) => ({ text, accent: node.nodeName === "EM" })));
   h.setAttribute("aria-label", label);
   h.textContent = "";
-  words.forEach((w, i) => {
+  words.forEach(({ text, accent }, i) => {
     const outer = document.createElement("span");
     outer.className = "hw";
     outer.setAttribute("aria-hidden", "true");
     const inner = document.createElement("span");
     inner.style.setProperty("--i", String(i));
-    inner.textContent = w;
+    inner.textContent = text;
+    if (accent) inner.className = "accent";
     outer.append(inner);
     h.append(outer, i < words.length - 1 ? " " : "");
   });
@@ -939,24 +991,32 @@ function countUp() {
   io.observe(el);
 }
 
-/** The marquee follows your scrolling: faster as you scroll down, backwards as you scroll up, then back to its pace. */
+/** The ribbons follow your scrolling: faster as you scroll down, backwards as you scroll up, leaning with the speed, then back
+    to their pace. */
 function marqueeVelocity() {
-  const anim = document.querySelector(".marquee-track")?.getAnimations?.()[0];
-  if (!anim || reduced) return;
-  let lastY = scrollY, lastT = performance.now(), rate = 1, target = 1, running = false;
+  const ribbons = document.querySelector(".ribbons");
+  if (!ribbons?.getAnimations || reduced) return;
+  let lastY = scrollY, lastT = performance.now(), rate = 1, target = 1, running = false, shown = !("IntersectionObserver" in window);
+  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => (shown = e.isIntersecting), { rootMargin: "20% 0px" }).observe(ribbons);
+  const apply = () => {
+    for (const track of ribbons.querySelectorAll(".marquee-track")) for (const anim of track.getAnimations()) anim.playbackRate = rate;
+    ribbons.style.setProperty("--lean", `${((1 - rate) * 2).toFixed(2)}deg`);
+  };
   const tick = () => {
     rate += (target - rate) * 0.1;
     target += (1 - target) * 0.05;
-    anim.playbackRate = rate;
-    if (Math.abs(rate - 1) > 0.01 || Math.abs(target - 1) > 0.01) requestAnimationFrame(tick);
-    else { anim.playbackRate = 1; running = false; }
+    const settled = Math.abs(rate - 1) <= 0.01 && Math.abs(target - 1) <= 0.01;
+    if (settled) rate = 1;
+    apply();
+    if (!settled) requestAnimationFrame(tick);
+    else running = false;
   };
   addEventListener("scroll", () => {
     const now = performance.now(), v = (scrollY - lastY) / Math.max(16, now - lastT);
     lastY = scrollY;
     lastT = now;
     target = Math.max(-5, Math.min(7, 1 + v * 5));
-    if (!running) { running = true; requestAnimationFrame(tick); }
+    if (!running && shown) { running = true; requestAnimationFrame(tick); }
   }, { passive: true });
 }
 
@@ -976,21 +1036,20 @@ function halftoneMark() {
       console.warn("Ode: halftone wordmark unavailable", e);
     }
   };
-  // Building the word takes some work (it is done in slices, between frames). It starts as soon as the visitor starts
-  // to scroll, so it is finished long before the footer is reached and nothing is built at the moment of arrival; a
-  // page that is only looked at builds nothing. Reaching the footer first (a link, a jump) starts it too.
+  // Building the word takes some work. Once the visitor has started to scroll, it is done at their first pause, so it is
+  // finished before the footer is reached; a page that is only looked at builds nothing. Getting close to the footer
+  // first (a link, a jump, one long scroll) starts it at once.
   let started = false, io = null;
   const go = () => {
     if (started) return;
     started = true;
     io?.disconnect();
-    removeEventListener("scroll", go);
-    if ("requestIdleCallback" in window) requestIdleCallback(start, { timeout: 1200 });
-    else start();
+    start();
   };
-  addEventListener("scroll", go, { passive: true });
+  const atRest = () => { removeEventListener("scroll", atRest); calm(900).then(go); };
+  addEventListener("scroll", atRest, { passive: true });
   if ("IntersectionObserver" in window) {
-    io = new IntersectionObserver(([e]) => e.isIntersecting && go(), { rootMargin: "2200px 0px" });
+    io = new IntersectionObserver(([e]) => e.isIntersecting && go(), { rootMargin: "900px 0px" });
     io.observe(stage);
   }
   // The script itself is fetched ahead, at idle, so starting it is quick.
@@ -1054,8 +1113,11 @@ function holdSteady() {
 function wire() {
   morpher($("morph-front"), ["cookie", "clover", "flower", "burst", "soft"], 0, 0.00012);
   morpher($("morph-back"), ["flower", "soft", "cookie", "clover", "burst"], 2, -0.00008);
+  player = preview({ root: $("listen"), card: $("hero-card"), reduced });
   tempoWaves();
+  $("look-card").addEventListener("load", (e) => e.target.parentElement.style.setProperty("--ratio", `${e.target.naturalWidth} / ${e.target.naturalHeight}`));
   splitWords($("story"));
+  readingLight($("story"));
 
   // Theme: only the preview card changes, so only it is fetched: the switch shows within a few hundred ms.
   $("theme-group").addEventListener("click", (e) => {
@@ -1097,7 +1159,7 @@ function wire() {
   setTimeout(() => document.documentElement.classList.add("ready"), 350);
 
   // Headings, panels and the marquee rise into place the first time they are seen.
-  const rise = document.querySelectorAll(".head, .surface, .cell, .marquee, #faq h2, details, .foot-mark");
+  const rise = document.querySelectorAll(".head, .surface, .cell, .ribbons, #faq h2, details, .foot-mark");
   if (!reduced && "IntersectionObserver" in window) {
     rise.forEach((el) => el.classList.add("rise"));
     const io = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))), { threshold: 0.15 });
@@ -1109,7 +1171,7 @@ function wire() {
   marqueeVelocity();
   halftoneMark();
   bar();
-  liquidGlass();
+  calm(300).then(liquidGlass);
   pointerDetails();
   holdSteady();
   dropdowns();
@@ -1200,13 +1262,14 @@ function dropdowns() {
     const open = () => {
       if (isOpen()) return;
       openFn?.(false);
-      // Open upward when there is no room below.
-      const r = btn.getBoundingClientRect(), need = Math.min(menu.scrollHeight, 320) + 16;
-      tf.classList.toggle("up", innerHeight - r.bottom < need && r.top > innerHeight - r.bottom);
       tf.classList.add("open");
       btn.setAttribute("aria-expanded", "true");
       openFn = close;
       mark(select.selectedIndex);
+      // The list always opens downward. Near the bottom of the screen the page moves up to make room for it, never so far that
+      // the field itself leaves the screen. (offsetHeight is the full size; the opening animation's scale does not shrink it.)
+      const r = btn.getBoundingClientRect(), over = Math.min(r.bottom + 6 + menu.offsetHeight + 12 - innerHeight, r.top - 96);
+      if (over > 0) scrollBy({ top: over, behavior: reduced ? "instant" : "smooth" });
     };
     const choose = (i) => {
       const changed = i !== select.selectedIndex;

@@ -13,6 +13,8 @@ export interface ThemeOut {
   artist?: string;
   album?: string;
   mood?: string;
+  /** The songs played before this one, newest first (ListenBrainz only). Not part of the key: the card does not need them. */
+  recent?: { title: string; artist: string }[];
   /** Same key as the card's X-Ode-Key: changes exactly when the card does. */
   key: string;
   palette: { light: Record<string, string>; dark: Record<string, string> };
@@ -32,7 +34,7 @@ export async function themeResponse(url: URL, env: Env): Promise<Response> {
 }
 
 /** The card behind /api/theme: the deployment's own user (or `user=`), or a demo. Null for anyone else. */
-async function cardFor(url: URL, env: Env): Promise<{ data: CardData; seed: Seed | null } | null> {
+async function cardFor(url: URL, env: Env): Promise<{ data: CardData; seed: Seed | null; recent?: ThemeOut["recent"] } | null> {
   const q = url.searchParams;
   const now = Math.floor(Date.now() / 1000);
   const user = q.get("user")?.trim() || trackedUsers(env)[0];
@@ -40,25 +42,27 @@ async function cardFor(url: URL, env: Env): Promise<{ data: CardData; seed: Seed
 
   let data: CardData;
   let seed: Seed | null;
+  let recent: ThemeOut["recent"];
   if (demo || !user || !env.PRESENCE) {
     ({ data, seed } = demoCard(demo && DEMOS.includes(demo) ? demo : "playing", now));
   } else {
     if (!isTracked(env, user)) return null;
     try {
       const snap = await presenceSnapshot(env, user);
+      recent = snap.recent?.map(({ title, artist }) => ({ title, artist }));
       ({ data, seed } = snap.ok && snap.np ? dataForTrack(snap.np, snap.art, now, snap.mood, snap.week) : { data: dataForFailure(user, snap.reason ?? "upstream", now), seed: null });
     } catch {
       ({ data, seed } = { data: dataForFailure(user, "upstream", now), seed: null });
     }
   }
-  return { data, seed };
+  return { data, seed, recent };
 }
 
 /** The theme for /api/theme's query, or null for a user this deployment does not serve. */
 export async function themeFor(url: URL, env: Env): Promise<ThemeOut | null> {
   const card = await cardFor(url, env);
   if (!card) return null;
-  const { data, seed } = card;
+  const { data, seed, recent } = card;
   const scheme = (url.searchParams.get("scheme") ?? "").toLowerCase();
   const style: Style = STYLES.includes(scheme as Style) ? (scheme as Style) : "content";
   const palette = paletteFor(data, seed, style);
@@ -67,6 +71,7 @@ export async function themeFor(url: URL, env: Env): Promise<ThemeOut | null> {
     kind: data.kind,
     ...(data.track ? { title: data.track.title, artist: data.track.artist, album: data.track.album } : {}),
     ...(data.mood ? { mood: data.mood } : {}),
+    ...(recent?.length ? { recent } : {}),
     key: cardKey(data),
     palette: { light: { ...palette.light }, dark: { ...palette.dark } },
   };

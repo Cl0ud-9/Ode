@@ -59,7 +59,7 @@ describe("the strip on the card", () => {
     const svg = renderCard(data, seed, { theme: "expressive", mode: "dark", still: false, recent: 3 });
     expect(svg.match(/<clipPath id="rp\d"/g)).toHaveLength(3);
     expect(() => new Resvg(svg).render()).not.toThrow();
-    expect(svg.length).toBeLessThan(60_000);
+    expect(svg.length).toBeLessThan(90_000);
     expect(renderCard(data, seed, { theme: "expressive", mode: "dark", still: false })).not.toContain('id="rp0"');
     expect(renderCard(data, seed, { theme: "terminal", mode: "dark", still: false, recent: 3 })).not.toContain('id="rp0"');
   });

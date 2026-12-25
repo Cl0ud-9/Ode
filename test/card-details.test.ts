@@ -316,13 +316,16 @@ describe("the website", () => {
     }
   }, 30_000);
 
-  it("lights each word from dim to bright as it scrolls, and back again, with legible dim words", () => {
+  it("lights the story one word at a time as it scrolls, and back again, with legible dim words", () => {
     const css = readFileSync("site/styles.css", "utf8");
-    // Scroll-driven, so it plays both ways; each word has its own view timeline, staggered by its index.
-    expect(css).toMatch(/\.words \.w \{[^}]*animation: lit linear both; animation-timeline: view\(\);/);
-    expect(css).toContain("@keyframes lit { to { color: var(--md-on-surface); } }");
-    // The dim word is half ink: about 3.3:1 against the page, what large text needs, and clearly dimmer than the lit word.
-    expect(css).toMatch(/\.words \.w \{ color: color-mix\(in srgb, var\(--md-on-surface\) 50%, var\(--md-surface\)\)/);
+    const app = readFileSync("site/app.js", "utf8");
+    // One reading position for the whole paragraph: a timeline per word lit whole lines together.
+    expect(css).not.toMatch(/\.words \.w \{[^}]*animation/);
+    expect(app).toContain('readingLight($("story"))');
+    expect(app).toContain("if (reduced) return;");
+    // Dim only once the script drives it: without it every word is full ink. The page is never held still for it.
+    expect(css).toContain(".words.reading .w {");
+    expect(css).not.toMatch(/\.words[^{]*\{[^}]*position: sticky/);
   });
 
   it("keeps the card and the controls still while they change", () => {
@@ -342,7 +345,9 @@ describe("the website", () => {
     expect(ht).toContain("return { ready, stop };");
     expect(app).toContain("await halftone({ stage, canvas, word: \"Ode\", reduced }).ready;");
     // It starts when the visitor first scrolls, not when the footer arrives.
-    expect(app).toContain('addEventListener("scroll", go, { passive: true });');
+    // ...and waits there for the scrolling to pause, so it is never built in the middle of it.
+    expect(app).toContain('addEventListener("scroll", atRest, { passive: true });');
+    expect(app).toContain("calm(900).then(go)");
     // No ring runs by itself (one used to set the whole word moving on arrival), and a click's ring has a fixed reach.
     expect(ht).not.toContain("greeted");
     expect(ht).toContain("const RING_REACH = 520;");
@@ -418,8 +423,7 @@ describe("the website", () => {
     // The card is built quietly once the page has settled (it takes about a second on a phone, which a tap must not wait
     // for), where memory allows; nothing changes on screen until someone comes near the card.
     expect(app).toContain("function startLiquid() {");
-    expect(app).toContain("const arm = () =>");
-    expect(app).toContain('requestIdleCallback(arm, { timeout: 4000 })');
+    expect(app).toContain("calm(900).then(startLiquid)"); // never built while the page is moving
     expect(app).toContain("(navigator.deviceMemory || 4) > 2");
     // A touch on or near the card takes it over (one elsewhere in the hero is only a scroll); a touch that comes before the card is
     // ready is played back to it, so even then the first tap does what the second used to.
@@ -452,7 +456,7 @@ describe("the website", () => {
     expect(app).toContain('hero.addEventListener("pointermove", track, { passive: true });');
     expect(app).toContain("watchHover();");
     expect(app).toContain("if (hover.in && nearCard(hover)) liquid.hover(hover.clientX, hover.clientY);");
-    expect(app).toContain("if (hover.in) startLiquid();");
+    expect(app).toContain("if (hover.in) calm(300).then(startLiquid);");
     expect(liquid).toContain("    hover(clientX, clientY) {");
     expect(liquid).toContain('engine.pointer("move", ...at(pt), false);');
   });

@@ -13,6 +13,9 @@
    width; the wide headings are about 15% wider, so they get their own scale). */
 @font-face { font-family: "Google Sans Flex"; src: url("/fonts/GoogleSansFlex.woff2") format("woff2"); font-weight: 400 800; font-stretch: 100% 151%; font-display: swap; }
 @font-face { font-family: "Google Sans Code"; src: url("/fonts/GoogleSansCode.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }
+/* The comic lettering (Bangers), for the buttons, the headline's accent and everything the cassette says. */
+@font-face { font-family: "Ode Comic"; src: url("/fonts/Bangers.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; font-display: swap; }
+@font-face { font-family: "Ode Comic"; src: url("/fonts/Bangers-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB; font-display: swap; }
 @font-face { font-family: "Ode Fallback"; src: local("Arial"), local("Helvetica Neue"), local("Helvetica"); size-adjust: 100%; }
 @font-face { font-family: "Ode Fallback Display"; src: local("Arial"), local("Helvetica Neue"), local("Helvetica"); size-adjust: 115%; }
 /* The main title is set wider than the other headings (width axis 116 to 132), so it has its own scale: at the display scale it
@@ -163,6 +166,9 @@ html { -webkit-tap-highlight-color: transparent; }
 /* The bar: a floating glass pill. The disc spins while music plays, the nav highlight slides to what you point at
    or are reading, a chip keeps the song in view once the hero has scrolled away, and a hairline fills as you read. */
 .bar { position: sticky; top: 0; z-index: 10; padding: 14px 20px 0; pointer-events: none; }
+/* Once scrolled, the page fades out behind the bar, so big headings do not show through the glass as smudges. */
+.bar::before { content: ""; position: absolute; inset: 0 0 -26px; z-index: -1; background: linear-gradient(var(--md-surface) 45%, transparent); opacity: 0; transition: opacity 300ms var(--ease); }
+.bar.scrolled::before { opacity: 0.94; }
 /* Liquid glass. Everywhere: a thin tinted pane with a bright rim, an inner glow and a sheen of light. In Chromium,
    which can run an SVG filter on what lies behind an element, the edges also bend and split the light like a lens
    (the map is drawn by app.js at the bar's exact size). Accessibility settings and old browsers get a solid bar. */
@@ -355,6 +361,8 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
    use an even ease-in-out (the page's usual curve is very front-loaded: most of the change in the first fifth of the time, which
    made the shadow seem to blink), quickly out and slowly back in, the slow one finishing while the particles are still settling. */
 .hero-art .tilt { width: min(560px, 100%); isolation: isolate; }
+/* Beside the headline the card is drawn a little past its column (the shapes behind keep their size). */
+@media (min-width: 961px) { .hero-art .tilt { width: min(560px, 115%); } }
 .hero-art .tilt::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 28px; box-shadow: 0 30px 60px var(--card-shadow); pointer-events: none; transition: opacity 900ms cubic-bezier(0.4, 0, 0.2, 1); }
 .liquid-live .hero-art .tilt::before { opacity: 0; transition-duration: 400ms; }
 .liquid-live.liquid-back .hero-art .tilt::before { opacity: 1; transition-duration: 900ms; }
@@ -363,11 +371,146 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
   @keyframes away { to { transform: translateY(-80px) scale(0.9); opacity: 0.25; } }
 }
 
-/* Marquee: one slow line of type, paced by the song's mood. */
-.marquee { overflow: hidden; padding: 18px 0; border-block: 1px solid var(--md-outline-variant); mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); transition: border-color 300ms var(--ease); }
-.marquee-track { display: flex; width: max-content; animation: slide var(--marquee, 48s) linear infinite; }
-.marquee-track span { display: inline-flex; align-items: center; gap: 36px; padding-right: 36px; font-size: clamp(1.05rem, 1.5vw, 1.35rem); font-weight: 500; font-variation-settings: "wdth" 112, "ROND" 40; letter-spacing: -0.03em; white-space: nowrap; color: var(--md-on-surface); }
-.marquee-track span::after { content: ""; width: 8px; height: 8px; border-radius: 2px; background-color: var(--md-primary); transform: rotate(45deg); transition: background-color 300ms var(--ease); }
+/* The cassette stands on its side, half out of the left edge of the first screen. --peek is how much of it shows
+   (preview.js sizes it from this); the hero makes that much room. The hero keeps the page's full width and moves its
+   contents by padding, so the liquid card's canvas stays centred. */
+@property --peek { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@media (min-width: 961px) {
+  :root { --peek: clamp(130px, 26vh, 300px); }
+  .hero.wrap { width: 100%; gap: clamp(24px, 4vw, 72px); padding-left: max((100% - 1200px) / 2, var(--peek) + 150px); padding-right: max((100% - 1200px) / 2, 24px); }
+  .hero h1 { font-size: clamp(2.75rem, min(4.3vw, 10.5svh), 5.25rem); }
+  .no-tape .hero.wrap { width: min(1200px, 100% - 48px); padding-inline: 0; }
+}
+@media (max-width: 960px) {
+  :root { --peek: clamp(60px, 17vw, 110px); }
+  /* A gap between the buttons and the card as tall as the standing cassette. */
+  .hero > .hero-copy { margin-bottom: calc(var(--peek) * 3.14 - 100px); }
+  .no-tape .hero > .hero-copy { margin-bottom: 0; }
+}
+
+/* One player: large at the left edge (.lead), small in the corner once the page has been scrolled, and larger still on
+   request (.big). Only the cassette and the buttons take the pointer, not the clear space around them. */
+.dock { --dw: 300px; --dr: 48px; --db: 16px; --bar: 44px; position: fixed; z-index: 30; right: var(--dr); bottom: var(--db); width: var(--dw); pointer-events: none; }
+.dock .player-bar > *, .player-hit { pointer-events: auto; }
+.dock.big { pointer-events: auto; }
+.dock.waiting { opacity: 0; }
+.dock.waiting * { pointer-events: none; }
+.dock.lead { right: auto; bottom: auto; z-index: 9; transform-origin: 0 0; }
+.dock.entering .dock-box { animation: tape-in 900ms var(--spring) both; }
+@keyframes tape-in { from { opacity: 0; scale: 0.5; rotate: -12deg; translate: 0 64px; } }
+.dock-box { position: relative; display: grid; gap: 8px; }
+.player-stage { position: relative; width: 100%; aspect-ratio: 4 / 3; }
+.player-hit { position: absolute; z-index: 1; inset: 21% 16%; cursor: grab; touch-action: pan-y; }
+.player-hit:active { cursor: grabbing; }
+/* A long press picks it up, so it must not select or call out anything. */
+.player-hit { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.player { transition: scale 250ms var(--spring), filter 250ms var(--ease); }
+.lifted .player { scale: 1.08; filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.55)); }
+.lifted .player-hit { cursor: grabbing; }
+/* The drawing is larger than its box, so the waves, notes and words that stray past the cassette are not cut off. */
+.player-stage canvas { position: absolute; left: -18%; top: -18%; width: 136%; height: 136%; display: block; pointer-events: none; }
+.player-bar { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 8px; }
+/* The cassette's buttons are comic speech bubbles: inked, a little askew, with a hard shadow in the song's colour. */
+.say { position: relative; flex: none; font: 400 1rem/1.1 "Ode Comic", var(--font, system-ui), sans-serif; letter-spacing: 0.04em; white-space: nowrap; padding: 8px 13px 7px; border: 2.5px solid #160a10; border-radius: 14px; background: #fff3df; color: #160a10; box-shadow: 3px 4px 0 var(--md-primary); rotate: -2deg; cursor: pointer; transition: scale 400ms var(--spring), opacity 200ms var(--ease), background-color 300ms var(--ease); }
+/* The tail, pointing up at whoever is talking. */
+.say::before { content: ""; position: absolute; left: 18px; top: -8px; width: 11px; height: 11px; background: inherit; border-left: 2.5px solid #160a10; border-top: 2.5px solid #160a10; rotate: 45deg; }
+.say:hover { scale: 1.07; }
+.say:active { scale: 0.94; }
+.player-play { font-size: 1.1875rem; background: var(--md-primary); color: var(--md-on-primary); box-shadow: 3px 4px 0 #160a10, 0 8px 22px var(--card-shadow); }
+.player-flip { rotate: 2deg; }
+.dock-size { font-size: 0.875rem; rotate: -3deg; }
+/* It waits to be asked, until something is playing. */
+.dock:not(.playing):not(.big) .player-play { animation: nudge 3.6s var(--ease) infinite; }
+@keyframes nudge { 0%, 82%, 100% { translate: 0 0; } 86% { translate: 0 -6px; } 90% { translate: 0 0; } 94% { translate: 0 -3px; } }
+.flip-b:not(.playing) .player-play { display: none; }
+/* Where the music comes from, said the same way: a bubble that turns up with the song. */
+.player-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 0.875rem; text-decoration: none; rotate: -1.5deg; animation: said 420ms var(--spring) both; }
+.player-link svg { flex: none; width: 1.05em; height: 1.05em; fill: currentColor; translate: 0 -1px; }
+.player-link[hidden] { display: none; }
+@keyframes said { from { opacity: 0; scale: 0.7; } }
+/* Spoken to screen readers; the bubbles carry it on screen. */
+.player-note { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* At the edge the bubbles sit on the part that shows. */
+.dock.lead .player-bar { position: absolute; flex-direction: column; align-items: flex-start; gap: 34px; }
+@media (min-width: 961px) { .dock.lead .say { width: 108px; white-space: normal; text-align: center; padding-inline: 6px; font-size: 1.0625rem; } }
+/* Beside the cassette, so their tails point back at it. */
+.dock.lead .say::before { left: -8px; rotate: -45deg; }
+/* The upper one speaks from its foot, the lower one from its head: both point in towards the reels. */
+.dock.lead .player-play::before { top: auto; bottom: 8px; }
+.dock.lead .player-flip::before { top: 8px; }
+.dock.lead .dock-size { display: none; }
+.dock.lead .player-link::before { top: 8px; }
+/* The longest line of the three, so it gets the room to break once, not twice. */
+@media (min-width: 961px) { .dock.lead .player-link { width: 128px; font-size: 0.9375rem; text-wrap: balance; } }
+
+/* In a corner it says one thing; reach for it and it offers the rest. */
+.dock:not(.big):not(.lead) { left: auto; }
+.dock[data-corner$="l"]:not(.big):not(.lead) { right: auto; left: var(--dr); }
+.dock[data-corner^="t"]:not(.big):not(.lead) { bottom: auto; top: 90px; }
+.dock:not(.big):not(.lead) .player-link { display: none; }
+/* One row under the cassette, always the same height; the rest sit over the clear space above it, tails downward. */
+.dock:not(.big):not(.lead) .player-bar { position: static; height: var(--bar); flex-wrap: nowrap; }
+.dock:not(.big):not(.lead) .player-play { position: relative; top: -30px; }
+.dock:not(.big):not(.lead) .player-flip { position: absolute; top: 2px; left: 0; }
+.dock:not(.big):not(.lead) .dock-size { position: absolute; top: 2px; right: 0; }
+.dock:not(.big):not(.lead) :is(.player-flip, .dock-size)::before { top: auto; bottom: -8px; rotate: 225deg; }
+.dock:not(.big):not(.lead) .player-flip, .dock:not(.big):not(.lead) .dock-size { opacity: 0; visibility: hidden; transition: opacity 160ms 250ms, visibility 0s 410ms; }
+/* There while the pointer is on the cassette (or the keyboard is on one of them), and gone soon after it leaves, playing
+   or not. The short wait is for the pointer to cross the gap to them; a click must not leave them standing. */
+.dock:not(.big):not(.lead):is(:hover, :has(:focus-visible)) :is(.player-flip, .dock-size) { opacity: 1; visibility: visible; transition: opacity 150ms; }
+@media (hover: none) {
+  .dock:not(.big):not(.lead) .player-flip { display: none; }
+  .dock:not(.big):not(.lead) .dock-size { opacity: 1; visibility: visible; }
+}
+
+/* Over everything it has been across, under the cassette itself. */
+.trail { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; }
+/* Side B's lines as buttons: out of sight until the keyboard reaches them. */
+.player-tracks { display: none; }
+.dock.big .player-tracks { display: grid; gap: 6px; position: absolute; left: 16px; top: 16px; margin: 0; padding: 0; list-style: none; clip-path: inset(50%); pointer-events: auto; }
+.dock.big .player-tracks:focus-within { clip-path: none; }
+.player-tracks button { font: inherit; font-size: 0.8125rem; padding: 8px 12px; border: 1px solid var(--md-outline); border-radius: 999px; background: var(--md-surface); color: var(--md-on-surface); cursor: pointer; }
+.dock.flat .player, .dock.flat .player-flip, .dock.flat .dock-size { display: none; }
+.dock.big { inset: 0; width: auto; z-index: 200; display: grid; place-items: center; overflow: hidden; /* (No blur of the page behind: it is moving, and blurring all of it again on every frame was most of the cost.) */
+  background: color-mix(in srgb, var(--md-surface) 95%, transparent); }
+.dock.big .dock-box { width: min(640px, 82vw, 92vh); gap: 40px; }
+.dock.big .player-bar { gap: 18px 14px; }
+.dock.big .say { font-size: 1.25rem; padding: 11px 18px 10px; }
+/* On the large cassette it sits over the top right corner, its tail pointing down at it. */
+.dock.big .player-bar { position: static; }
+.dock.big .player-link { position: absolute; top: 2%; right: 3%; z-index: 2; font-size: 1rem; rotate: 3deg; }
+.dock.big .player-link::before { top: auto; bottom: -8px; left: 26px; rotate: 225deg; }
+/* Nothing below the large cassette moves when the music starts or the words change: each thing keeps its room, and
+   comes and goes by fading. */
+.dock.big .player-play, .dock.big .player-flip { min-width: 13.5rem; }
+.dock.big .dock-size { min-width: 7.5rem; }
+.dock.big.flip-b:not(.playing) .player-play { display: block; visibility: hidden; }
+.dock.big .player-play { transition: scale 400ms var(--spring), opacity 250ms var(--ease), background-color 500ms var(--ease), color 500ms var(--ease); }
+@media (max-width: 1100px) { .dock { --dw: 232px; } }
+@media (max-width: 700px) {
+  .dock.big .player-play, .dock.big .player-flip { min-width: 10rem; }
+  .dock { --dw: 152px; --dr: 22px; --db: 10px; --bar: 36px; }
+  .dock:not(.big):not(.lead) .player-play { top: -14px; }
+  .dock:not(.big):not(.lead) .say { font-size: 0.8125rem; padding: 5px 9px 4px; }
+  .dock.big .say { font-size: 1rem; padding: 9px 12px 8px; }
+}
+
+/* Ribbons: two bands of type crossing each other and running opposite ways, paced by the song's mood. The front one is solid in
+   the song's colour with small records between the words; the one behind is outlined lettering that names the song playing.
+   app.js speeds both up, and leans them, as you scroll. */
+.ribbons { position: relative; height: clamp(210px, 23vw, 320px); overflow: hidden; --lean: 0deg; }
+.marquee { position: absolute; left: -4%; right: -4%; top: 50%; translate: 0 -50%; overflow: hidden; }
+.marquee.front { top: 66%; rotate: -2.8deg; background-color: var(--md-primary); color: var(--md-on-primary); padding: clamp(12px, 1.4vw, 20px) 0; box-shadow: 0 18px 40px -18px color-mix(in srgb, #000 60%, transparent); transition: var(--colour); }
+.marquee.back { top: 33%; rotate: 2.8deg; padding: clamp(8px, 1vw, 14px) 0; border-block: 1px solid var(--md-outline-variant); background-color: color-mix(in srgb, var(--md-surface) 55%, transparent); }
+.marquee-track { display: flex; width: max-content; animation: slide calc(var(--marquee, 48s) * 2) linear infinite; }
+.marquee.back .marquee-track { animation-direction: reverse; }
+.marquee-track span { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; font-size: clamp(1.3rem, 2.6vw, 2.3rem); line-height: 1.15; font-weight: 750; font-variation-settings: "wdth" 125, "ROND" 60; letter-spacing: -0.03em; white-space: nowrap; transform: skewX(var(--lean)); }
+/* A little record: grooves, a label and a spindle hole, turning. */
+.marquee-track span::after { content: ""; flex: none; width: 0.9em; height: 0.9em; border-radius: 50%; background: radial-gradient(circle closest-side, currentColor 0 10%, transparent 12% 34%, currentColor 36% 48%, transparent 50% 62%, currentColor 64% 100%); -webkit-mask-image: conic-gradient(#000 0 82%, #0006 88%, #000 94%); mask-image: conic-gradient(#000 0 82%, #0006 88%, #000 94%); animation: spin var(--spin, 4s) linear infinite; }
+.marquee.back span { color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--md-on-surface) 45%, transparent); }
+.marquee.back span::after { color: var(--md-primary); }
+.marquee.back .now-ribbon { -webkit-text-stroke: 0; color: var(--md-primary); }
 @keyframes slide { to { transform: translateX(-50%); } }
 
 /* Sections */
@@ -397,10 +540,11 @@ h2 { margin: 0 0 18px; font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1; fo
 @media (max-width: 900px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cell.covers, .cell.mood { grid-column: span 2; } .cell.colour, .cell.speed, .cell.yours { grid-column: span 1; } }
 @media (max-width: 600px) { .bento { grid-template-columns: minmax(0, 1fr); } .cell { grid-column: span 1 !important; } }
 .sources { display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 0; padding: 18px 0 0; list-style: none; }
-.sources li { white-space: nowrap; display: inline-flex; align-items: center; height: 32px; padding: 0 16px; border: 1px solid var(--md-outline-variant); border-radius: var(--shape-s); color: var(--md-on-variant); font-size: 14px; font-weight: 500; transition: var(--colour), border-color 300ms var(--ease); }
+.sources li { white-space: nowrap; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--md-outline-variant); border-radius: var(--shape-s); color: var(--md-on-variant); font-size: 14px; font-weight: 500; transition: var(--colour), border-color 300ms var(--ease); }
 .sources li:nth-child(2) { --i: 1; }
 .sources li:nth-child(3) { --i: 2; }
 .sources li:nth-child(4) { --i: 3; }
+.sources li:nth-child(5) { --i: 4; }
 .cell.covers:hover .sources li { border-color: var(--md-primary); color: var(--md-primary); transition: border-color 250ms var(--ease) calc(var(--i, 0) * 70ms), color 250ms var(--ease) calc(var(--i, 0) * 70ms); }
 .tempos { display: grid; gap: 10px; margin-top: auto; padding-top: 14px; }
 .tempo { display: grid; grid-template-columns: minmax(0, 1fr) 70px; align-items: center; gap: 14px; }
@@ -461,17 +605,15 @@ h2 { margin: 0 0 18px; font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1; fo
 .chip[aria-pressed="true"] .chip-face.off { opacity: 0; translate: 12px 0; }
 .chip[aria-pressed="true"] { background-color: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; }
 
-/* Story: one sentence whose words light up as it scrolls through the view. */
+/* Story: one paragraph whose words light up one by one as it scrolls through the view. */
 .story { padding-bottom: 0; }
 .words { margin: 0; max-width: 22ch; font-size: clamp(2rem, 4.4vw, 3.8rem); line-height: 1.12; font-weight: 650; font-variation-settings: "wdth" 108, "opsz" 144, "ROND" 20; letter-spacing: -0.035em; text-wrap: balance; }
-.words .w { transition: color 300ms var(--ease); }
-/* Reading light: each word goes from dim to bright as it climbs through the screen (and back to dim as you scroll up:
-   the animation is tied to the scroll position, so it plays both ways). The dim colour is half ink, half surface: clearly
-   dimmer than the bright words, yet 3.3:1 or better against the page, which is what this large text needs to stay
-   readable before it is lit. */
-@supports (animation-timeline: view()) {
-  .words .w { color: color-mix(in srgb, var(--md-on-surface) 50%, var(--md-surface)); animation: lit linear both; animation-timeline: view(); animation-range: cover calc(18% + var(--i) * 1.2%) cover calc(26% + var(--i) * 1.2%); }
-  @keyframes lit { to { color: var(--md-on-surface); } }
+/* Reading light: the words light one after another, in reading order, as the paragraph climbs the screen (and dim again on the
+   way back down). The word being read takes the accent colour with a soft glow, then settles to full ink. app.js sets --lit
+   and --hot (0 to 1) on each word; until it does, and under reduced motion, every word is full ink. */
+.words.reading .w {
+  color: color-mix(in srgb, color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 100%), var(--md-on-surface)) calc(16% + max(var(--lit, 0), var(--hot, 0)) * 84%), var(--md-surface));
+  text-shadow: 0 0 28px color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 70%), transparent);
 }
 
 /* Get yours */
@@ -513,8 +655,7 @@ h2 { margin: 0 0 18px; font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1; fo
 .tf-select .tf-caret { flex: none; width: 24px; height: 24px; fill: var(--md-on-variant); transition: rotate 450ms var(--spring), fill 200ms var(--ease); }
 .tf.open .tf-caret { rotate: 180deg; fill: var(--md-primary); }
 .tf.open { z-index: 30; }
-.menu { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; margin: 0; padding: 8px; list-style: none; max-height: min(320px, 56vh); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--shape-xl); background-color: var(--md-container-high); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 70%, transparent); box-shadow: 0 24px 48px -16px color-mix(in srgb, #000 38%, transparent), 0 4px 12px -4px color-mix(in srgb, #000 24%, transparent); transform-origin: 50% 0; opacity: 0; scale: 0.92; translate: 0 -10px; visibility: hidden; pointer-events: none; transition: opacity 130ms var(--ease), scale 160ms var(--ease), translate 160ms var(--ease), visibility 0s linear 160ms; }
-.tf.up .menu { top: auto; bottom: calc(100% + 6px); transform-origin: 50% 100%; translate: 0 10px; }
+.menu { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; margin: 0; padding: 8px; list-style: none; max-height: min(384px, 56vh); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--shape-xl); background-color: var(--md-container-high); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 70%, transparent); box-shadow: 0 24px 48px -16px color-mix(in srgb, #000 38%, transparent), 0 4px 12px -4px color-mix(in srgb, #000 24%, transparent); transform-origin: 50% 0; opacity: 0; scale: 0.92; translate: 0 -10px; visibility: hidden; pointer-events: none; transition: opacity 130ms var(--ease), scale 160ms var(--ease), translate 160ms var(--ease), visibility 0s linear 160ms; }
 .tf.open .menu { opacity: 1; scale: 1; translate: 0 0; visibility: visible; pointer-events: auto; transition: opacity 180ms var(--ease), scale 480ms var(--spring), translate 480ms var(--spring); }
 .menu-item { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 16px; border-radius: var(--shape-m); color: var(--md-on-surface); font-size: 16px; line-height: 1.2; cursor: pointer; transition: background-color 200ms var(--ease), color 200ms var(--ease); }
 .menu-item::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; transition: opacity 150ms var(--ease); }
@@ -557,7 +698,11 @@ details p { margin: 0; padding: 0 48px 28px 0; max-width: 62ch; color: var(--md-
 
 /* Footer: the name, large, then the small print. The name is printed in halftone dots (halftone.js) that follow the
    song's colours; without the script, or before it starts, it is plain type in the same place. */
-.foot { padding: clamp(120px, 18vh, 200px) 0 40px; }
+/* Room at the very end for the cassette in its corner, so that it covers nothing there. */
+.foot { padding: clamp(120px, 18vh, 200px) 0 270px; }
+@media (max-width: 1100px) { .foot { padding-bottom: 230px; } }
+@media (max-width: 700px) { .foot { padding-bottom: 170px; } }
+.no-tape .foot, :root:has(.dock.min) .foot { padding-bottom: 90px; }
 /* A long press on the empty space above the word used to select the nearest text, the small print below it. Only the small
    print itself can be selected now; the space around it, and the word, cannot. */
 .foot, .foot * { -webkit-user-select: none; user-select: none; }
@@ -587,6 +732,8 @@ details p { margin: 0; padding: 0 48px 28px 0; max-width: 62ch; color: var(--md-
 /* The preview holds the room of the tallest card, so switching to a shorter one (Minimal) never makes the panel jump:
    the card is centred in it, and the old card leaves before the new one arrives (app.js swapCard). */
 .studio .tilt { display: grid; place-items: center; aspect-ratio: 480 / 150; }
+/* The box is as tall as the tallest style; the glare takes the shape of the card that is in it (app.js sets --ratio). */
+.studio .tilt::after { inset: 50% 0 auto; aspect-ratio: var(--ratio, 480 / 150); translate: 0 -50%; }
 
 /* Press: controls give a little under the finger and spring back. */
 .btn { transition: var(--colour), scale 280ms var(--spring-fast); }
@@ -659,3 +806,46 @@ h1 { font-family: var(--sans-hero); }
   @media (min-width: 481px) { #features { --ih: 1320px; } #card { --ih: 860px; } #how { --ih: 400px; } #get { --ih: 1180px; } #faq { --ih: 700px; } }
   @media (min-width: 901px) { #features { --ih: 950px; } #card { --ih: 630px; } #how { --ih: 565px; } #get { --ih: 885px; } #faq { --ih: 725px; } }
 }
+
+/* ---------- The comic layer ----------
+   Material's shapes, colours and type, with touches of an animated comic: the cassette's speech, its lettering, and the
+   two inks of a slightly misregistered print, cyan and magenta, showing at the edges. */
+:root { --comic: "Ode Comic", "Google Sans Flex", "Ode Fallback", system-ui, sans-serif; --ink-line: #160a10; --misprint-cool: #14c8ff; --misprint-warm: #ff2fb3; }
+/* Kept to a few places, so that the page stays Material's: the buttons, the phrase each heading leans on, the big "5s"
+   and the front ribbon. */
+.btn, h1 em, h2 em, h2 .accent, .cell .big, .marquee.front .marquee-track span { font-family: var(--comic); font-weight: 400; font-variation-settings: normal; font-synthesis: none; letter-spacing: 0.035em; }
+h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0.9; color: var(--md-primary); text-shadow: -0.022em 0 0 var(--misprint-cool), 0.022em 0 0 var(--misprint-warm); }
+.cell .big { text-shadow: -0.025em 0 0 var(--misprint-cool), 0.025em 0 0 var(--misprint-warm); }
+.marquee.front .marquee-track span { letter-spacing: 0.04em; }
+.btn { font-size: 1.1875rem; line-height: 1; }
+.btn.small { font-size: 1.0625rem; }
+/* The main buttons keep their Material pill, inked and lifted off the page. */
+.btn.filled, .btn.tonal { border: 2.5px solid var(--ink-line); box-shadow: 4px 4px 0 var(--md-primary-container), -2px -2px 0 color-mix(in srgb, var(--misprint-cool) 70%, transparent); transition: var(--colour), scale 280ms var(--spring-fast), box-shadow 160ms var(--ease); }
+.btn.filled:hover, .btn.tonal:hover { box-shadow: 6px 6px 0 var(--md-primary-container), -3px -3px 0 var(--misprint-cool); }
+
+/* The cassette's speech: inked, dotted like newsprint toward the foot, printed a little off register. */
+.say { background-image: linear-gradient(172deg, #fff3df00 40%, #fff3df00), radial-gradient(circle, rgb(22 10 16 / 0.17) 1.1px, transparent 1.6px); background-size: auto, 6px 6px;
+  text-shadow: 1px 0 0 rgb(255 47 179 / 0.45), -1px 0 0 rgb(20 200 255 / 0.55); box-shadow: 4px 5px 0 var(--md-primary), -2px -2px 0 var(--misprint-cool); }
+.say::before { background-image: none; }
+.player-play { box-shadow: 4px 5px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool), 0 8px 22px var(--card-shadow); }
+/* Reached for, it jumps, drawn "on twos" like a held animation frame. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dock .say:hover { animation: jolt 360ms steps(3, jump-none); box-shadow: 6px 7px 0 var(--md-primary), -4px -3px 0 var(--misprint-cool); }
+}
+@keyframes jolt { 0% { translate: 0 0; } 35% { translate: -2px -3px; } 70% { translate: 2px -1px; } 100% { translate: 0 0; } }
+
+/* Beside the large cassette the bubbles are scattered, as if it blurted them one after another. */
+.dock.lead .player-bar { gap: 40px; }
+.dock.lead .player-play { rotate: -7deg; margin-left: 2px; margin-bottom: 14px; }
+.dock.lead .player-flip { rotate: 5deg; margin-left: 36px; }
+.dock.lead .player-link { rotate: -4deg; margin-left: 6px; margin-top: 8px; }
+@media (min-width: 961px) { .hero.wrap { padding-left: max((100% - 1200px) / 2, var(--peek) + 170px); } }
+/* A phone has only the gap between the buttons and the card: scattered sideways, closer together. */
+@media (max-width: 960px) {
+  .dock.lead .player-bar { gap: 20px; }
+  .dock.lead .player-play { margin-bottom: 4px; }
+  .dock.lead .player-link { margin-top: 0; }
+}
+
+/* The liquid card draws a little past its card: on a narrow window that must not make the page scroll sideways. */
+main { overflow-x: clip; }

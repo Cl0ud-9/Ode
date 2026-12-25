@@ -3,7 +3,22 @@ import type { Palette } from "../palette.ts";
 import { blobPath, eqHeights, notePath, scallopPath } from "../shapes.ts";
 import { esc, fit, textEm, wrapLines } from "../util.ts";
 import { dayLetters } from "../week.ts";
+import { COMIC_WOFF2 } from "./comic-font.ts";
 import { SANS, colorCss, copyFor, cornerFill, fill, liveWave, livingCover, motionCss, playsLabel, stop, stroke, tempoFor, wrap } from "./common.ts";
+
+// Material and an animated comic, half each, and each with its own job: the comic has the song's title (lettered, with a
+// print's two inks a little off register), the cover's edge and the newsprint dots; Material has the shapes, the pill,
+// the chips, the other words and the wave.
+const COMIC = `'Ode Comic',${SANS}`;
+// (The embedded file holds capitals only: what is set in it is set in capitals.)
+const COMIC_FACE = `@font-face{font-family:'Ode Comic';src:url(data:font/woff2;base64,${COMIC_WOFF2}) format('woff2')}text[font-family^="'Ode Comic'"]{text-transform:uppercase}`;
+const INK = "#160a10";
+const COOL = "#14c8ff";
+const WARM = "#ff2fb3";
+/** What the embedded face has in it (in capitals). A title with anything else is set in the sans. */
+const COMIC_COVERS = /^[\x20-\x60\x7b-\x7e\u00b7\u00c0-\u00de\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026]*$/;
+/** The comic face's width as a share of what is estimated for the same capitals in the sans (measured: 0.50 to 0.59). */
+const NARROW = 0.6;
 
 const W = 800;
 const H = 250;
@@ -92,11 +107,15 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
 
   // One line when it fits (shrinking a little first); otherwise two lines and a slightly tighter stack below.
   const TITLE_W = COL_W - 8;
-  let titlePx = 40;
-  while (titlePx > 34 && textEm(copy.title, false, true) * titlePx > TITLE_W) titlePx -= 1;
-  const fitsOne = textEm(copy.title, false, true) * titlePx <= TITLE_W;
-  const titleLines = fitsOne ? [copy.title] : wrapLines(copy.title, TITLE_W, titlePx, 2, true);
+  const comic = COMIC_COVERS.test(copy.title.toUpperCase());
+  const titleText = comic ? copy.title.toUpperCase() : copy.title;
+  const wide = comic ? NARROW : 1;
+  let titlePx = comic ? 56 : 40;
+  while (titlePx > (comic ? 40 : 34) && textEm(titleText, false, true) * titlePx * wide > TITLE_W) titlePx -= 1;
+  const fitsOne = textEm(titleText, false, true) * titlePx * wide <= TITLE_W;
+  const titleLines = fitsOne ? [titleText] : wrapLines(titleText, TITLE_W, titlePx * wide, 2, true);
   const two = titleLines.length > 1;
+  if (two && comic) titlePx = 36;
   const hasMeta = copy.meta !== "";
   // With no album line, centre the stack between the pill and the wave. With no wave (nothing playing), the stack
   // moves down a little so the space below it matches the space above the pill.
@@ -104,7 +123,7 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
   const hasWeek = d.kind === "idle" && !!d.week && d.week.total > 0 && !two;
   const drop = live ? 0 : hasWeek ? -8 : 8;
   const lift = (hasMeta ? 0 : 14) + drop;
-  const titleYs = (two ? [104, 140] : [132]).map((y) => y + lift);
+  const titleYs = (two ? [108, 142] : [132]).map((y) => y + lift);
   const subY = (two ? 173 : 170) + lift;
   const subPx = two ? 28 : 30;
   const metaY = (two ? 202 : 200) + drop;
@@ -154,22 +173,36 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
   const week = hasWeek && d.week ? weekRow(d.week, !hasMeta) : "";
   const wave = liveWave(d, opts, { x0: COL_X, x1: COL_X + COL_W, y: 228, stroke: 7, amp: 6, wavelength: WAVELENGTH });
 
+  // In monochrome the two inks are greys too.
+  const [cool, warm] = opts.style === "mono" ? ["#8a8a8a", "#c4c4c4"] : [COOL, WARM];
+  const face = comic ? `font-family="${COMIC}" letter-spacing="1"` : `font-family="${SANS}" font-weight="800"`;
+  const lettering = (ink: string, dx: number, dy: number) =>
+    titleLines
+      .map((l, i) => `<text x="${COL_X + dx}" y="${titleYs[i]! + dy}" ${face} font-size="${titlePx}" ${ink ? `fill="${ink}"` : `class="${fill("onSurface")}"`}>${esc(l)}</text>`)
+      .join("");
+
   const body =
     `<defs>` +
     `<clipPath id="card"><rect width="${W}" height="${H}" rx="48"/></clipPath>` +
     `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="${stop("bgA")}"/><stop offset="1" class="${stop("bgB")}"/></linearGradient>` +
     `<radialGradient id="glow"><stop offset="0" class="${stop("primary")}" stop-opacity=".5"/><stop offset=".6" class="${stop("primary")}" stop-opacity=".14"/><stop offset="1" class="${stop("primary")}" stop-opacity="0"/></radialGradient>` +
+    `<pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2.1" class="${fill("primary")}"/></pattern>` +
+    `<radialGradient id="fade" cx="1" cy="1" r="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>` +
+    `<mask id="corner"><rect x="420" y="60" width="380" height="190" fill="url(#fade)"/></mask>` +
     `</defs>` +
     `<g clip-path="url(#card)">` +
     `<rect width="${W}" height="${H}" fill="url(#bg)"/>` +
     `<circle cx="${CX}" cy="${CY}" r="230" fill="url(#glow)"/>` +
     `<path d="${blobPath(745, 10, 130, d.seed + 3, 0.35)}" class="${fill("tertiaryContainer")}" opacity=".55"/>` +
     `<path d="${blobPath(70, 245, 110, d.seed, 0.3)}" class="${fill("secondaryContainer")}" opacity=".5"/>` +
+    `<rect x="420" y="60" width="380" height="190" fill="url(#dots)" mask="url(#corner)" opacity=".32"/>` +
     `<g class="spin" style="transform-origin:${CX}px ${CY}px"><path d="${scallopPath(CX, CY, 113, 9, 0.05)}" class="${fill("primaryContainer")}"/></g>` +
     `<g class="spin-rev" style="transform-origin:${CX}px ${CY}px"><path d="${scallopPath(CX, CY, 104, 7, 0.04, 1)}" class="${fill("primary")}" opacity=".3"/></g>` +
     `<path d="${scallopPath(CX + 3, CY + 7, 92, 9, 0.045)}" fill="#000" opacity=".28"/>` +
+    `<path d="${cookie}" fill="${cool}" transform="translate(-4 -2)"/>` +
+    `<path d="${cookie}" fill="${warm}" transform="translate(4 3)"/>` +
     art +
-    `<path d="${cookie}" fill="none" class="${stroke("onSurface")}" stroke-width="2.5" opacity=".22"/>` +
+    `<path d="${cookie}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
     `<g transform="translate(${COL_X} 26)">` +
     `<rect width="${pillW}" height="44" rx="22" class="${fill("primaryContainer")}"/>` +
     (live ? `<g class="eq ${fill("onPrimaryContainer")}" transform="translate(${PILL_PAD} 11)">${eq}</g>` : "") +
@@ -179,9 +212,9 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
       ? `<text x="${handleRight}" y="56" text-anchor="end" font-family="${SANS}" font-size="${HANDLE_PX}" font-weight="500" class="${fill("onVariant")}">${handle}</text>`
       : "") +
     recent +
-    titleLines
-      .map((l, i) => `<text x="${COL_X}" y="${titleYs[i]}" font-family="${SANS}" font-size="${titlePx}" font-weight="800" class="${fill("onSurface")}">${esc(l)}</text>`)
-      .join("") +
+    // The two inks first, a little to either side, then the letters themselves over them.
+    (comic ? `<g aria-hidden="true">${lettering(INK, 4, 4)}${lettering(cool, -2, 0)}${lettering(warm, 2, 1)}</g>` : "") +
+    lettering("", 0, 0) +
     `<text x="${COL_X}" y="${subY}" font-family="${SANS}" font-size="${subPx}" font-weight="700" class="${fill("primary")}">${esc(sub)}</text>` +
     (meta
       ? (isAlbum ? `<circle cx="${COL_X + 10}" cy="${metaY - 8}" r="10" fill="none" class="${stroke("onVariant")}" stroke-width="2.5"/><circle cx="${COL_X + 10}" cy="${metaY - 8}" r="2.8" class="${fill("onVariant")}"/>` : "") +
@@ -189,9 +222,10 @@ export function renderExpressive(d: CardData, palette: Palette, opts: CardOption
       : "") +
     week +
     wave.svg +
+    `<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="47" fill="none" class="${stroke("onSurface")}" stroke-width="2" opacity=".14"/>` +
     `</g>`;
 
   const corners = cornerFill(W, H, 48, opts);
-  const css = colorCss(palette, opts) + motionCss(opts, tempoFor(d)) + wave.css + (cover?.css ?? "") + corners.css;
+  const css = (comic ? COMIC_FACE : "") + colorCss(palette, opts) + motionCss(opts, tempoFor(d)) + wave.css + (cover?.css ?? "") + corners.css;
   return wrap(W, H, esc(`${copy.pill}: ${copy.title} - ${copy.sub}`), css, corners.svg + body);
 }

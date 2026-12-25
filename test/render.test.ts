@@ -20,7 +20,7 @@ describe("every theme, mode and state", () => {
             expect(m[1]!.startsWith("data:") || m[1]!.startsWith("#")).toBe(true);
           }
           expect(svg).not.toMatch(/url\(["']?https?:/);
-          expect(svg.length).toBeLessThan(60_000);
+          expect(svg.length).toBeLessThan(90_000); // the comic face travels inside the card
         }, 15_000); // the first render loads resvg and system fonts, which can pass 5 s on a busy machine
       }
     }
