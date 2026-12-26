@@ -1248,8 +1248,19 @@ function stillCards() {
 function smoothWheel() {
   if (reduced || !matchMedia("(pointer: fine)").matches) return;
   import("./vendor/lenis.js").then(({ default: Lenis }) => {
-    // Menus, the large cassette and the code box scroll, or hold still, by themselves.
-    const lenis = new Lenis({ lerp: 0.2, autoRaf: false, prevent: (node) => !!node.matches?.(".menu, .sheet, .dock.big, .snippet") });
+    // A glide is dropped the moment something else is to move the page: left running, it pulled towards where it was
+    // bound while the other pulled its own way, and the page shook between the two.
+    const drop = () => { if (lenis.isScrolling === "smooth") lenis.reset(); };
+    // The large cassette holds the page still. A menu or the code box scrolls by itself, but only if it has anything to
+    // scroll: otherwise the page glides on over it as anywhere else.
+    const own = (node) => {
+      if (!node.matches?.(".dock.big") && !(node.matches?.(".menu, .sheet, .snippet") && node.scrollHeight > node.clientHeight + 1)) return false;
+      drop();
+      return true;
+    };
+    const lenis = new Lenis({ lerp: 0.2, autoRaf: false, prevent: own });
+    // A press (on the scrollbar, on a link) or a key takes over too.
+    for (const type of ["pointerdown", "keydown"]) addEventListener(type, drop, { capture: true, passive: true });
     // It asks for frames only while the page is gliding, not for as long as the page is open.
     let frame = 0;
     const glide = (time) => {

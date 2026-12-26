@@ -19,11 +19,21 @@ export function trail() {
   // There it is also blurred, so that no step shows in it. That is done to this small drawing itself: blurred by the
   // stylesheet, over the whole window, it cost frames. Safari cannot blur a drawing, and keeps to the stylesheet's way.
   const own = "filter" in g;
+  // The size it is shown at, which the drawing is made to. Not the window's: while a phone's address bar slides away the
+  // window still gives its old height, and the glow was stretched off the cassette it follows.
+  let wide = 0, high = 0;
+  new ResizeObserver(([e]) => ({ width: wide, height: high } = e.contentRect)).observe(canvas);
 
   function paint(now) {
     frame = 0;
     const dt = Math.min(0.05, (now - (then || now - 16)) / 1000);
     then = now;
+    const across = Math.round((wide || innerWidth) * FIT), down = Math.round((high || innerHeight) * FIT);
+    if (canvas.width !== across || canvas.height !== down) {
+      canvas.width = across;
+      canvas.height = down;
+      canvas.style.filter = !own && blurred.matches ? "blur(14px)" : "";
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     for (const p of points) p.age += dt;
@@ -110,11 +120,6 @@ export function trail() {
         if (Math.hypot(x - last.x, y - last.y) < 2) return;
         // Turning back on itself would fold the tail over: it starts afresh.
         if (before && (last.x - before.x) * (x - last.x) + (last.y - before.y) * (y - last.y) < 0) { points = []; shown = 0; }
-      }
-      if (canvas.width !== Math.round(innerWidth * FIT) || canvas.height !== Math.round(innerHeight * FIT)) {
-        canvas.width = Math.round(innerWidth * FIT);
-        canvas.height = Math.round(innerHeight * FIT);
-        canvas.style.filter = !own && blurred.matches ? "blur(14px)" : "";
       }
       points.push({ x, y, size, age: 0 });
       points = points.slice(-90);
