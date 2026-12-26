@@ -998,9 +998,17 @@ function marqueeVelocity() {
   if (!ribbons?.getAnimations || reduced) return;
   let lastY = scrollY, lastT = performance.now(), rate = 1, target = 1, running = false, shown = !("IntersectionObserver" in window);
   if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => (shown = e.isIntersecting), { rootMargin: "20% 0px" }).observe(ribbons);
+  // The whole band is leaned, not each word, and the animations are asked for once: either, done on every frame of a
+  // scroll, has the browser work the styles out again.
+  const bands = [...ribbons.querySelectorAll(".marquee")];
+  let slides = null, leaned = "";
   const apply = () => {
-    for (const track of ribbons.querySelectorAll(".marquee-track")) for (const anim of track.getAnimations()) anim.playbackRate = rate;
-    ribbons.style.setProperty("--lean", `${((1 - rate) * 2).toFixed(2)}deg`);
+    slides ??= bands.flatMap((band) => band.querySelector(".marquee-track").getAnimations());
+    for (const anim of slides) anim.playbackRate = rate;
+    const lean = rate === 1 ? "" : `skewX(${((1 - rate) * 2).toFixed(1)}deg)`;
+    if (lean === leaned) return;
+    leaned = lean;
+    for (const band of bands) band.style.transform = lean;
   };
   const tick = () => {
     rate += (target - rate) * 0.1;

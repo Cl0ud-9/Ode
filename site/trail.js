@@ -1,4 +1,4 @@
-// The glow the cassette leaves behind it as it crosses the page: a comet's tail in bands of colour, the song's first. Drawn on a canvas
+// The glow the cassette leaves behind it as it crosses the page: one soft, smooth tail in the song's colour. Drawn on a canvas
 // of its own over the whole window, so that it stays where the cassette has been and fades there.
 
 export function trail() {
@@ -7,74 +7,72 @@ export function trail() {
   canvas.setAttribute("aria-hidden", "true");
   document.body.append(canvas);
 
-  // One soft round light in each colour, drawn once and stamped from then on.
-  const lights = new Map();
-  function light(colour) {
-    if (lights.has(colour)) return lights.get(colour);
-    const c = document.createElement("canvas"), x = c.getContext("2d");
-    c.width = c.height = 128;
-    x.fillStyle = colour;
-    x.fillRect(0, 0, 128, 128);
-    const soft = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-    soft.addColorStop(0, "#000");
-    soft.addColorStop(0.4, "rgba(0,0,0,0.5)");
-    soft.addColorStop(1, "rgba(0,0,0,0)");
-    x.globalCompositeOperation = "destination-in";
-    x.fillStyle = soft;
-    x.fillRect(0, 0, 128, 128);
-    lights.set(colour, c);
-    return c;
-  }
-
-  let marks = [], last = null, frame = 0, then = 0, scale = 1;
-  const LIFE = 0.85; // seconds
+  // Where it has been lately, newest last.
+  let points = [], colour = "", frame = 0, then = 0;
+  const LIFE = 0.9; // seconds
+  const FIT = 0.25; // of the window: it is all soft light, and stretches without showing
+  const LAYERS = 20;
 
   function paint(now) {
     frame = 0;
     const dt = Math.min(0.05, (now - (then || now - 16)) / 1000);
     then = now;
-    g.setTransform(scale, 0, 0, scale, 0, 0);
-    g.clearRect(0, 0, innerWidth, innerHeight);
-    marks = marks.filter((m) => (m.age += dt) < LIFE);
-    // Laid over one another, not added together: adding would wash the colours out to white.
-    for (const m of marks) {
-      const left = 1 - m.age / LIFE, size = m.size * (0.18 + 0.3 * left);
-      g.globalAlpha = 0.24 * left;
-      for (const [image, at] of m.bands) {
-        // The bands draw together as they fade: the tail tapers.
-        const off = at * m.size * (0.35 + 0.65 * left);
-        g.drawImage(image, m.x + m.nx * off - size / 2, m.y + m.ny * off - size / 2, size, size);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of points) p.age += dt;
+    points = points.filter((p) => p.age < LIFE);
+    if (points.length > 1) {
+      const head = points[points.length - 1], tail = points[0];
+      // Which way is sideways at each point, and how wide the tail is there: it narrows to nothing at the old end.
+      const spine = points.map((p, i) => {
+        const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)];
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return { x: p.x * FIT, y: p.y * FIT, nx: -(b.y - a.y) / len, ny: (b.x - a.x) / len, half: p.size * FIT * 0.5 * (1 - p.age / LIFE) * Math.sqrt(i / (points.length - 1)) };
+      });
+      const end = spine[spine.length - 1], heading = Math.atan2(-end.nx, end.ny);
+      const fade = g.createLinearGradient(tail.x * FIT, tail.y * FIT, head.x * FIT, head.y * FIT);
+      fade.addColorStop(0, "rgba(0,0,0,0)");
+      fade.addColorStop(0.6, "rgba(0,0,0,0.7)");
+      fade.addColorStop(1, "rgba(0,0,0,1)");
+      g.fillStyle = fade;
+      g.globalAlpha = 0.052 * (1 - head.age / LIFE);
+      // The same shape at many widths, one over another: dense in the middle, soft at the sides.
+      for (let layer = 1; layer <= LAYERS; layer++) {
+        const wide = layer / LAYERS;
+        g.beginPath();
+        for (const p of spine) g.lineTo(p.x + p.nx * p.half * wide, p.y + p.ny * p.half * wide);
+        g.arc(end.x, end.y, end.half * wide, heading + Math.PI / 2, heading - Math.PI / 2, true);
+        for (let i = spine.length - 1; i >= 0; i--) g.lineTo(spine[i].x - spine[i].nx * spine[i].half * wide, spine[i].y - spine[i].ny * spine[i].half * wide);
+        g.fill();
       }
+      // Drawn as shade, then all of it turned to the song's colour.
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = colour;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.globalCompositeOperation = "source-over";
     }
-    if (marks.length) frame = requestAnimationFrame(paint);
+    if (points.length) frame = requestAnimationFrame(paint);
     else then = 0;
   }
 
   return {
-    /** The cassette is now centred on (x, y) and this large: lay light along the way it has come. */
-    move(x, y, size, colour) {
-      const from = last;
-      last = { x, y };
-      if (!from) return;
-      const gone = Math.hypot(x - from.x, y - from.y);
-      if (gone < 1) return;
-      const fit = 0.3; // of the window: it is all soft light, and stretches without showing
-      if (canvas.width !== Math.round(innerWidth * fit) || canvas.height !== Math.round(innerHeight * fit)) {
-        canvas.width = Math.round(innerWidth * fit);
-        canvas.height = Math.round(innerHeight * fit);
+    /** The cassette is now centred on (x, y) and this large: the tail follows it. */
+    move(x, y, size, tint) {
+      colour = tint;
+      const [before, last] = points.slice(-2);
+      if (last) {
+        if (Math.hypot(x - last.x, y - last.y) < 2) return;
+        // Turning back on itself would fold the tail over: it starts afresh.
+        if (before && (last.x - before.x) * (x - last.x) + (last.y - before.y) * (y - last.y) < 0) points = [];
       }
-      scale = fit;
-      const bands = [[light("#8b5cff"), -0.33], [light("#ff2fb3"), -0.16], [light(colour), 0], [light("#ffb020"), 0.16], [light("#14c8ff"), 0.33]];
-      // Spread across the way it is going.
-      const nx = -(y - from.y) / gone, ny = (x - from.x) / gone;
-      const steps = Math.min(30, Math.ceil(gone / Math.max(8, size * 0.09)));
-      for (let i = 1; i <= steps; i++) {
-        marks.push({ x: from.x + ((x - from.x) * i) / steps, y: from.y + ((y - from.y) * i) / steps, nx, ny, size, age: 0, bands });
+      if (canvas.width !== Math.round(innerWidth * FIT) || canvas.height !== Math.round(innerHeight * FIT)) {
+        canvas.width = Math.round(innerWidth * FIT);
+        canvas.height = Math.round(innerHeight * FIT);
       }
-      marks = marks.slice(-220);
+      points.push({ x, y, size, age: 0 });
+      points = points.slice(-90);
       frame ||= requestAnimationFrame(paint);
     },
-    /** It has stopped travelling: what is lit fades out, and the next move starts afresh. */
-    lift() { last = null; },
   };
 }

@@ -2,7 +2,7 @@ import type { CardData, CardOptions } from "../model.ts";
 import type { Palette } from "../palette.ts";
 import { eqHeights, notePath } from "../shapes.ts";
 import { esc, fit } from "../util.ts";
-import { MONO, colorCss, copyFor, cornerFill, fill, livingCover, motionCss, stop, stroke, tempoFor, wrap } from "./common.ts";
+import { INK, MONO, colorCss, inksFor, speedLines, copyFor, cornerFill, fill, livingCover, motionCss, stop, tempoFor, wrap } from "./common.ts";
 
 const W = 800;
 const H = 250;
@@ -40,18 +40,24 @@ export function renderTerminal(d: CardData, palette: Palette, opts: CardOptions)
     .join("");
 
   const cover = d.artDataUri ? livingCover(d, opts, { href: d.artDataUri, x: TILE_X, y: TILE_Y, size: TILE, clip: "cv" }) : null;
+  const [cool, warm] = inksFor(opts);
+  const edge = (paint: string, dx: number, dy: number) => `<rect x="${TILE_X + dx}" y="${TILE_Y + dy}" width="${TILE}" height="${TILE}" rx="26" fill="${paint}"/>`;
   const tile = cover
     ? `<rect x="${TILE_X + 3}" y="${TILE_Y + 6}" width="${TILE}" height="${TILE}" rx="26" fill="#000" opacity=".28"/>` +
+      edge(cool, -4, -2) + edge(warm, 4, 3) +
       cover.svg +
-      `<rect x="${TILE_X}" y="${TILE_Y}" width="${TILE}" height="${TILE}" rx="26" fill="none" class="${stroke("onSurface")}" stroke-width="2" opacity=".2"/>`
+      `<rect x="${TILE_X}" y="${TILE_Y}" width="${TILE}" height="${TILE}" rx="26" fill="none" stroke="${INK}" stroke-width="3"/>`
     : `<rect x="${TILE_X}" y="${TILE_Y}" width="${TILE}" height="${TILE}" rx="26" class="${fill("primaryContainer")}"/>` +
       `<path class="${fill("onPrimaryContainer")}" d="${notePath(TILE_X + TILE / 2 - 24, TILE_Y + TILE / 2 - 38, 1.05)}"/>`;
 
   const body =
     `<defs><clipPath id="card"><rect width="${W}" height="${H}" rx="28"/></clipPath><clipPath id="cv"><rect x="${TILE_X}" y="${TILE_Y}" width="${TILE}" height="${TILE}" rx="26"/></clipPath>` +
-    `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="${stop("bgA")}"/><stop offset="1" class="${stop("bgB")}"/></linearGradient></defs>` +
+    `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="${stop("bgA")}"/><stop offset="1" class="${stop("bgB")}"/></linearGradient>` +
+    // The speed lines die away before the rows of words.
+    `<radialGradient id="reach" cx="${TILE_X + TILE / 2}" cy="${TILE_Y + TILE / 2}" r="330" gradientUnits="userSpaceOnUse"><stop offset=".25" class="${stop("onSurface")}"/><stop offset="1" class="${stop("onSurface")}" stop-opacity="0"/></radialGradient></defs>` +
     `<g clip-path="url(#card)">` +
     `<rect width="${W}" height="${H}" fill="url(#bg)"/>` +
+    (track ? `<path d="${speedLines(W, H, TILE_X + TILE / 2, TILE_Y + TILE / 2, 96)}" fill="url(#reach)" opacity=".14"/>` : "") +
     `<rect width="${W}" height="44" class="${fill("container")}" opacity=".75"/>` +
     `<circle cx="28" cy="22" r="7" class="${fill("outline")}"/><circle cx="50" cy="22" r="7" class="${fill("outline")}"/><circle cx="72" cy="22" r="7" class="${fill("outline")}"/>` +
     `<text x="${W - 24}" y="28" text-anchor="end" font-family="${MONO}" font-size="17" class="${fill("onVariant")}">${esc(d.user ? `~/${d.user}/ode` : "~/ode")}</text>` +

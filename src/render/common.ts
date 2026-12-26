@@ -1,3 +1,4 @@
+import { COMIC_WOFF2 } from "./comic-font.ts";
 import type { CardData, CardOptions } from "../model.ts";
 import type { Mood } from "../mood.ts";
 import type { Palette, Role, Scheme } from "../palette.ts";
@@ -209,4 +210,31 @@ export function livingCover(d: CardData, opts: CardOptions, c: { href: string; x
     `<animate attributeName="x" values="${from};${from};${to};${to}" keyTimes="0;.62;.82;1" dur="11s" repeatCount="indefinite"/>` +
     `</rect></g>`;
   return { svg, css: `@media (prefers-reduced-motion:reduce){.lc{transform:none!important}.ls{display:none}}` };
+}
+
+/* ---------- The comic half of the look, shared by the themes ---------- */
+
+export const COMIC = `'Ode Comic',${SANS}`;
+export const INK = "#160a10";
+/** The face travels only with a card that sets something in it. (It holds capitals only.) */
+export const comicFace = (body: string): string =>
+  body.includes(`font-family="${COMIC}"`)
+    ? `@font-face{font-family:'Ode Comic';src:url(data:font/woff2;base64,${COMIC_WOFF2}) format('woff2')}text[font-family^="'Ode Comic'"]{text-transform:uppercase}`
+    : "";
+/** A print's two inks, a little off register. In monochrome they are greys too. */
+export const inksFor = (opts: CardOptions): [string, string] => (opts.style === "mono" ? ["#8a8a8a", "#c4c4c4"] : ["#14c8ff", "#ff2fb3"]);
+
+/** Speed lines bursting from (cx, cy), as in a comic panel: thin wedges, uneven in start and width. */
+export function speedLines(w: number, h: number, cx: number, cy: number, start: number): string {
+  return Array.from({ length: 36 }, (_, i) => {
+    const a = ((i + ((i * 7) % 5) / 8) / 36) * Math.PI * 2;
+    const from = start + ((i * 53) % 90) * (start / 128), half = 0.006 + ((i * 29) % 7) * 0.0016;
+    const at = (r: number, angle: number) => `${Math.round(cx + Math.cos(angle) * r)} ${Math.round(cy + Math.sin(angle) * r)}`;
+    // Each line ends at the card's own edge: a shape running far outside it crashes some SVG renderers.
+    const edge = (angle: number) => {
+      const x = Math.cos(angle), y = Math.sin(angle);
+      return Math.min(x > 0 ? (w - cx) / x : x < 0 ? -cx / x : Infinity, y > 0 ? (h - cy) / y : y < 0 ? -cy / y : Infinity);
+    };
+    return from < Math.min(edge(a - half), edge(a + half)) ? `M${at(from, a)}L${at(edge(a - half), a - half)}L${at(edge(a + half), a + half)}Z` : "";
+  }).join("");
 }

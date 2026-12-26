@@ -150,6 +150,8 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes drift { to { transform: translate(7vmax, 5vmax) scale(1.1); } }
 /* ...and it stands still while the page scrolls (app.js calmWhileScrolling): each glass panel re-blurs what is behind it whenever that moves. */
 .scrolling .glow { animation-play-state: paused; }
+/* So do the ribbons' records: three dozen of them turning cost frames, and on a moving band the turn is not seen. */
+.scrolling .marquee-track span::after { animation-play-state: paused; }
 /* On a phone the address bar slides away as the page is scrolled, and the screen grows by its height at once while the page's own
    viewport only catches up when the scrolling stops. A wash as tall as the viewport left that strip along the bottom bare, on the
    plain surface colour, for the length of a fast scroll. The large viewport is the height the screen has with the bar gone, so the
@@ -382,10 +384,21 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
   .no-tape .hero.wrap { width: min(1200px, 100% - 48px); padding-inline: 0; }
 }
 @media (max-width: 960px) {
-  :root { --peek: clamp(60px, 17vw, 110px); }
-  /* A gap between the buttons and the card as tall as the standing cassette. */
-  .hero > .hero-copy { margin-bottom: calc(var(--peek) * 3.14 - 100px); }
-  .no-tape .hero > .hero-copy { margin-bottom: 0; }
+  :root { --peek: clamp(52px, 14vw, 110px); }
+  /* The cassette stands at the left edge under the headline, with the paragraph and its bubbles beside it, so those make
+     room for it. The card comes before the buttons, so that it is on the first screen. */
+  .hero { row-gap: 0; padding-top: 24px; padding-bottom: 88px; }
+  .hero > .hero-copy { display: contents; }
+  .hero-copy > * { position: relative; z-index: 1; justify-self: start; }
+  .hero-copy > .live { order: 1; margin-bottom: 20px; }
+  .hero-copy > h1 { order: 2; margin-bottom: 26px; font-size: clamp(2.125rem, 10vw, 4.6rem); line-height: 1.04; }
+  .hero-copy > .sub { order: 3; margin: 0 0 max(122px, var(--peek) * 3.14 - 70px) calc(var(--peek) + 14px); font-size: 1rem; line-height: 1.6; }
+  .hero > .hero-art { order: 4; margin-bottom: 36px; z-index: 0; }
+  .hero-copy > .cta { order: 5; justify-self: stretch; justify-content: center; flex-wrap: nowrap; gap: 4px; }
+  .hero-copy > .cta .btn { padding-inline: clamp(16px, 5vw, 24px); white-space: nowrap; }
+  .no-tape .hero-copy > .sub { margin: 0 0 32px; }
+  /* The big shapes behind the card crowd a small screen. */
+  .hero-art .morph { display: none; }
 }
 
 /* One player: large at the left edge (.lead), small in the corner once the page has been scrolled, and larger still on
@@ -402,6 +415,8 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .player-stage { position: relative; width: 100%; aspect-ratio: 4 / 3; }
 .player-hit { position: absolute; z-index: 1; inset: 21% 16%; cursor: grab; touch-action: pan-y; }
 .player-hit:active { cursor: grabbing; }
+/* Standing on its side, or large, it is turned by dragging up and down: that drag must not scroll the page instead. */
+@media (pointer: coarse) { .dock.lead .player-hit, .dock.big .player-hit { touch-action: none; } }
 /* A long press picks it up, so it must not select or call out anything. */
 .player-hit { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .player { transition: scale 250ms var(--spring), filter 250ms var(--ease); }
@@ -422,7 +437,7 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 /* It waits to be asked, until something is playing. */
 .dock:not(.playing):not(.big) .player-play { animation: nudge 3.6s var(--ease) infinite; }
 @keyframes nudge { 0%, 82%, 100% { translate: 0 0; } 86% { translate: 0 -6px; } 90% { translate: 0 0; } 94% { translate: 0 -3px; } }
-.flip-b:not(.playing) .player-play { display: none; }
+.flip-b:not(.playing):not(.sorry) .player-play { display: none; }
 /* Where the music comes from, said the same way: a bubble that turns up with the song. */
 .player-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 0.875rem; text-decoration: none; rotate: -1.5deg; animation: said 420ms var(--spring) both; }
 .player-link svg { flex: none; width: 1.05em; height: 1.05em; fill: currentColor; translate: 0 -1px; }
@@ -466,6 +481,8 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 
 /* Over everything it has been across, under the cassette itself. */
 .trail { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; }
+/* Blurred once by the graphics chip, so no step shows in it. Phones go without: it is small there, and they have less to spare. */
+@media (min-width: 961px) and (pointer: fine) { .trail { filter: blur(14px); } }
 /* Side B's lines as buttons: out of sight until the keyboard reaches them. */
 .player-tracks { display: none; }
 .dock.big .player-tracks { display: grid; gap: 6px; position: absolute; left: 16px; top: 16px; margin: 0; padding: 0; list-style: none; clip-path: inset(50%); pointer-events: auto; }
@@ -485,7 +502,7 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
    comes and goes by fading. */
 .dock.big .player-play, .dock.big .player-flip { min-width: 13.5rem; }
 .dock.big .dock-size { min-width: 7.5rem; }
-.dock.big.flip-b:not(.playing) .player-play { display: block; visibility: hidden; }
+.dock.big.flip-b:not(.playing):not(.sorry) .player-play { display: block; visibility: hidden; }
 .dock.big .player-play { transition: scale 400ms var(--spring), opacity 250ms var(--ease), background-color 500ms var(--ease), color 500ms var(--ease); }
 @media (max-width: 1100px) { .dock { --dw: 232px; } }
 @media (max-width: 700px) {
@@ -499,13 +516,13 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 /* Ribbons: two bands of type crossing each other and running opposite ways, paced by the song's mood. The front one is solid in
    the song's colour with small records between the words; the one behind is outlined lettering that names the song playing.
    app.js speeds both up, and leans them, as you scroll. */
-.ribbons { position: relative; height: clamp(210px, 23vw, 320px); overflow: hidden; --lean: 0deg; }
+.ribbons { position: relative; height: clamp(210px, 23vw, 320px); overflow: hidden; }
 .marquee { position: absolute; left: -4%; right: -4%; top: 50%; translate: 0 -50%; overflow: hidden; }
 .marquee.front { top: 66%; rotate: -2.8deg; background-color: var(--md-primary); color: var(--md-on-primary); padding: clamp(12px, 1.4vw, 20px) 0; box-shadow: 0 18px 40px -18px color-mix(in srgb, #000 60%, transparent); transition: var(--colour); }
 .marquee.back { top: 33%; rotate: 2.8deg; padding: clamp(8px, 1vw, 14px) 0; border-block: 1px solid var(--md-outline-variant); background-color: color-mix(in srgb, var(--md-surface) 55%, transparent); }
 .marquee-track { display: flex; width: max-content; animation: slide calc(var(--marquee, 48s) * 2) linear infinite; }
 .marquee.back .marquee-track { animation-direction: reverse; }
-.marquee-track span { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; font-size: clamp(1.3rem, 2.6vw, 2.3rem); line-height: 1.15; font-weight: 750; font-variation-settings: "wdth" 125, "ROND" 60; letter-spacing: -0.03em; white-space: nowrap; transform: skewX(var(--lean)); }
+.marquee-track span { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; font-size: clamp(1.3rem, 2.6vw, 2.3rem); line-height: 1.15; font-weight: 750; font-variation-settings: "wdth" 125, "ROND" 60; letter-spacing: -0.03em; white-space: nowrap; }
 /* A little record: grooves, a label and a spindle hole, turning. */
 .marquee-track span::after { content: ""; flex: none; width: 0.9em; height: 0.9em; border-radius: 50%; background: radial-gradient(circle closest-side, currentColor 0 10%, transparent 12% 34%, currentColor 36% 48%, transparent 50% 62%, currentColor 64% 100%); -webkit-mask-image: conic-gradient(#000 0 82%, #0006 88%, #000 94%); mask-image: conic-gradient(#000 0 82%, #0006 88%, #000 94%); animation: spin var(--spin, 4s) linear infinite; }
 .marquee.back span { color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--md-on-surface) 45%, transparent); }
@@ -831,6 +848,9 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 /* Reached for, it jumps, drawn "on twos" like a held animation frame. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .dock .say:hover { animation: jolt 360ms steps(3, jump-none); box-shadow: 6px 7px 0 var(--md-primary), -4px -3px 0 var(--misprint-cool); }
+  /* The Apple Music bubble keeps its pop-in listed under the jolt: dropped from the list, it would be run again, from
+     nothing, as the pointer left. */
+  .dock .player-link:hover { animation: said 420ms var(--spring) both, jolt 360ms steps(3, jump-none); }
 }
 @keyframes jolt { 0% { translate: 0 0; } 35% { translate: -2px -3px; } 70% { translate: 2px -1px; } 100% { translate: 0 0; } }
 
@@ -842,9 +862,12 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 @media (min-width: 961px) { .hero.wrap { padding-left: max((100% - 1200px) / 2, var(--peek) + 170px); } }
 /* A phone has only the gap between the buttons and the card: scattered sideways, closer together. */
 @media (max-width: 960px) {
-  .dock.lead .player-bar { gap: 20px; }
-  .dock.lead .player-play { margin-bottom: 4px; }
-  .dock.lead .player-link { margin-top: 0; }
+  /* One under the other beside the cassette, their tails pointing at it. While it plays, the way to Apple Music takes the place
+     of the offer of old songs (a drag still turns the tape over). */
+  .dock.lead .player-bar { gap: 16px; width: max-content; }
+  .dock.lead .say { font-size: 0.875rem; padding: 7px 11px 6px; margin: 0; }
+  .dock.lead .player-flip { margin-left: 14px; }
+  .dock.lead.playing .player-flip { display: none; }
 }
 
 /* The liquid card draws a little past its card: on a narrow window that must not make the page scroll sideways. */

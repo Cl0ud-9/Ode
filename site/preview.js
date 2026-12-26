@@ -59,6 +59,7 @@ export function preview({ root, card, reduced }) {
     utter(flip, turned ? "Flip me back!" : "Psst\u2026 my old jams?");
     utter(size, root.classList.contains("big") ? "Close \u2715" : "Go big!");
     root.classList.toggle("flip-b", turned);
+    root.classList.toggle("sorry", !!trouble);
   }
 
   /** A song picked from side B brings its own colours, read off its cover; `null` goes back to the page's. */
@@ -229,9 +230,11 @@ export function preview({ root, card, reduced }) {
       const W = Math.min(1.35 * words, 0.85 * innerHeight) / WIDE;
       return { V: (SHELL * W) / 2, W, y: 0.48 * innerHeight };
     }
-    // On a phone there is no room beside the words: it has a gap of its own between the buttons and the card.
+    // On a phone it stands under the headline, with the paragraph and then its bubbles beside it.
     const V = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--peek")) || 68;
-    return { V, W: (2 * V) / SHELL, y: (edge(".hero .cta", "bottom") + edge("#hero-card", "top")) / 2 };
+    const W = (2 * V) / SHELL;
+    const under = edge(".hero .sub", "bottom");
+    return { V, W, under, y: edge(".hero .sub", "top") + (WIDE * W) / 2 };
   }
 
   // Reading the page's layout on every frame, straight after writing to it, makes the browser lay it out again each
@@ -251,6 +254,8 @@ export function preview({ root, card, reduced }) {
   /** In the corner, as the stylesheet has it. Once it is there, further scrolling changes nothing, so nothing is
       written: every write would have the browser work the styles out again, on every frame of a scroll. */
   let parked = "";
+  // What was last written while it is on its way, so that only what changes is written again.
+  let laid = 0, barred = "";
   function dock() {
     revealed ||= way > 0.35;
     scene?.toys(revealed);
@@ -261,11 +266,12 @@ export function preview({ root, card, reduced }) {
     // While it is being dragged, its place is the pointer's.
     const dragged = root.style.translate;
     root.style.cssText = bar.style.cssText = player.style.cssText = "";
+    laid = 0;
+    barred = "";
     root.style.translate = dragged;
     stage.firstElementChild.title = root.classList.contains("big") ? "" : "Drag to flip \u00b7 hold, then drag to move";
     scene?.swing(0);
     scene?.roll(0);
-    glow_trail?.lift();
   }
 
   function draw() {
@@ -275,7 +281,7 @@ export function preview({ root, card, reduced }) {
     parked = "";
     root.classList.add("lead");
     stage.firstElementChild.title = "";
-    const { V, W, y, vw, dw, dr, db, bar: foot, primary } = measure();
+    const { V, W, y, under, vw, dw, dr, db, bar: foot, primary } = measure();
     // Shrinking by equal ratios looks like an even pace; by equal steps it would seem to rush at the end.
     const e = smooth(p), k = (dw / W) ** e, turn = (Math.PI / 2) * (1 - e);
     // It springs in from beyond the edge when it first appears.
@@ -288,7 +294,8 @@ export function preview({ root, card, reduced }) {
     const x = curve(fromX, fromX + vw * 0.4, toX, toX, e), at = curve(y, y - 40, toY + (edge === "t" ? 120 : -120), toY, e);
     // At rest it sits on whole pixels, which keeps its lettering sharp.
     const whole = (n) => (p < 0.001 ? Math.round(n) : n);
-    root.style.cssText = `position:fixed;left:0;top:0;width:${W}px;transform:translate(${whole(x - (k * W) / 2)}px,${whole(at - k * 0.375 * W)}px) scale(${k})`;
+    if (laid !== W) root.style.cssText = `position:fixed;left:0;top:0;width:${(laid = W)}px`;
+    root.style.transform = `translate(${whole(x - (k * W) / 2)}px,${whole(at - k * 0.375 * W)}px) scale(${k})`;
     player.style.rotate = `${turn}rad`;
     scene?.roll(turn);
     // One whole spin on the way across.
@@ -300,10 +307,11 @@ export function preview({ root, card, reduced }) {
     const tall = Math.abs(Math.sin(turn)) * WIDE + Math.abs(Math.cos(turn)) * SHELL;
     const glow = tint?.primary ?? primary;
     if (p > 0.004) glow_trail?.move(x, at, k * W * Math.max(across, tall), glow);
-    else glow_trail?.lift();
-    // The bubbles stand beside it, covering none of it.
-    const left = V + 16 + 16 * hover, top = y - (narrow.matches ? 92 : 138);
-    bar.style.cssText = `left:${left - (fromX - W / 2)}px;top:${top - (y - 0.375 * W)}px;opacity:${entrance * Math.max(0, 1 - p * 5)};visibility:${p < 0.2 ? "visible" : "hidden"}`;
+    // The bubbles stand beside it, covering none of it. They stay where they are when it comes out under the pointer: a
+    // bubble that moved from under the pointer would send it back, and it would flicker to and fro.
+    const left = V + (narrow.matches ? 20 : 24), top = narrow.matches ? under + 18 : y - 138;
+    const beside = `left:${left - (fromX - W / 2)}px;top:${top - (y - 0.375 * W)}px;opacity:${entrance * Math.max(0, 1 - p * 5)};visibility:${p < 0.2 ? "visible" : "hidden"}`;
+    if (beside !== barred) bar.style.cssText = barred = beside;
   }
 
   /** Follows the page a little behind, so that a notched mouse wheel does not make it jump. */
@@ -343,16 +351,13 @@ export function preview({ root, card, reduced }) {
     }
     scene?.enter();
   }
-  // three.js is fetched as soon as the page itself has loaded, and the model made the first moment the page is at rest.
-  const whenLoaded = () => {
-    if (!navigator.connection?.saveData) import("./cassette.js").catch(() => {});
-    calm(250).then(async () => {
-      await build();
-      requestAnimationFrame(() => requestAnimationFrame(arrive));
-    });
-  };
-  if (document.readyState === "complete") whenLoaded();
-  else addEventListener("load", whenLoaded, { once: true });
+  // three.js is fetched at once, without waiting for the rest of the page, and the model is made the first moment the page
+  // is at rest.
+  if (!navigator.connection?.saveData) import("./cassette.js").catch(() => {});
+  calm(100).then(async () => {
+    await build();
+    requestAnimationFrame(() => requestAnimationFrame(arrive));
+  });
 
   const docked = () => !root.classList.contains("lead") && !root.classList.contains("big");
   const small = () => !root.classList.contains("big") && (root.classList.contains("lead") || stage.getBoundingClientRect().width < 260);
@@ -443,7 +448,7 @@ export function preview({ root, card, reduced }) {
     try {
       const hit = await lookup(s);
       if (mine !== take) return;
-      if (!hit) return stop("No preview for this song");
+      if (!hit) return stop("Aw, no preview for this one");
       link.href = hit.page;
       if (picked) cover(s, hit.cover);
       const data = await (await fetch(hit.url)).arrayBuffer();
@@ -490,7 +495,7 @@ export function preview({ root, card, reduced }) {
     e.stopPropagation();
     lookup().catch(() => {});
     const along = way < 0.5 && root.classList.contains("lead") ? e.clientY : e.clientX;
-    held = { x: e.clientX, y: e.clientY, last: along, moved: false, move: false, id: e.pointerId };
+    held = { x: e.clientX, y: e.clientY, last: along, moved: false, move: false, id: e.pointerId, speed: 0, at: e.timeStamp };
     if (docked()) {
       held.timer = setTimeout(() => {
         if (!held || held.moved) return;
@@ -515,16 +520,21 @@ export function preview({ root, card, reduced }) {
     // It turns over along its own length: up and down while it stands on its side.
     const at = way < 0.5 && root.classList.contains("lead") ? e.clientY : e.clientX;
     if (held.moved && held.move) root.style.translate = `${e.clientX - held.x}px ${e.clientY - held.y}px`;
-    else if (held.moved) scene?.drag((at - held.last) * (docked() ? 0.02 : 0.012)); // a small one turns on a shorter pull
+    else if (held.moved) {
+      const by = (at - held.last) * (docked() || narrow.matches ? 0.02 : 0.012); // a small one turns on a shorter pull
+      scene?.drag(by);
+      held.speed = held.speed * 0.4 + (by / Math.max(0.008, (e.timeStamp - held.at) / 1000)) * 0.6;
+      held.at = e.timeStamp;
+    }
     held.last = at;
   });
   const let_go = (e, cancelled) => {
     if (!held || e.pointerId !== held.id) return;
-    const { moved, move, timer } = held;
+    const { moved, move, timer, speed, at } = held;
     held = null;
     clearTimeout(timer);
     root.classList.remove("lifted");
-    scene?.release();
+    scene?.release(e.timeStamp - at < 90 ? speed : 0); // held still before letting go: no flick
     if (move) return moved ? settle() : undefined; // put down: neither a click nor a flip
     if (moved) return say();
     if (cancelled) return;

@@ -1,6 +1,7 @@
 // The cassette on the first screen, modelled in code with three.js: a soft matte shell in the song's colour, the cover
 // printed across its label, and two reels that turn and pass the tape across while the preview plays. preview.js decides
 // what it does; this only draws it.
+import { calm } from "./calm.js";
 import * as T from "./vendor/three.js";
 
 /** A rounded rectangle, centred on (x, y). */
@@ -979,7 +980,8 @@ export function cassetteScene(host, { reduced }) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     clearTimeout(later);
-    if (shape && Math.abs(w / h - shape) < 0.01) later = setTimeout(rebuild, 260);
+    // Nor in the middle of a scroll: it waits for the page to be still.
+    if (shape && Math.abs(w / h - shape) < 0.01) later = setTimeout(() => calm(250).then(rebuild), 260);
     else rebuild();
   };
   const rebuild = () => {
@@ -1174,7 +1176,15 @@ export function cassetteScene(host, { reduced }) {
     },
     /** Turns the cassette by hand; letting go settles it on the nearer face. */
     drag(by) { state.drag += by; state.held = true; wake(); },
-    release() { if (!state.held) return; state.held = false; state.goal = Math.round(state.drag / Math.PI) * Math.PI; wake(); },
+    /** Let go: a flick (`speed`, radians a second) carries it on round before it settles on a face. */
+    release(speed = 0) {
+      if (!state.held) return;
+      state.held = false;
+      const flick = reduced ? 0 : Math.max(-40, Math.min(40, speed));
+      state.goal = Math.round((state.drag + flick * 0.34) / Math.PI) * Math.PI;
+      state.turn = flick;
+      wake();
+    },
     play(on) { state.turning = on; wake(); },
     progress(v) { state.played = v; },
     pulse(v) { state.bass = v; },
