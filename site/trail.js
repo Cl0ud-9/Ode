@@ -16,6 +16,9 @@ export function trail() {
   // Where the stylesheet leaves it unblurred, on phones and narrow windows, the cassette is small too: there it is drawn a
   // little wider and brighter. The way across is short there for the cassette's size, so it also starts sooner.
   const blurred = matchMedia("(min-width: 961px) and (pointer: fine)");
+  // There it is also blurred, so that no step shows in it. That is done to this small drawing itself: blurred by the
+  // stylesheet, over the whole window, it cost frames. Safari cannot blur a drawing, and keeps to the stylesheet's way.
+  const own = "filter" in g;
 
   function paint(now) {
     frame = 0;
@@ -85,6 +88,12 @@ export function trail() {
       g.globalCompositeOperation = "destination-in";
       g.fillStyle = wipe;
       g.fillRect(0, 0, canvas.width, canvas.height);
+      if (own && blurred.matches) {
+        g.globalCompositeOperation = "copy";
+        g.filter = `blur(${14 * FIT}px)`;
+        g.drawImage(canvas, 0, 0);
+        g.filter = "none";
+      }
       g.globalCompositeOperation = "source-over";
     }
     else shown = 0;
@@ -105,6 +114,7 @@ export function trail() {
       if (canvas.width !== Math.round(innerWidth * FIT) || canvas.height !== Math.round(innerHeight * FIT)) {
         canvas.width = Math.round(innerWidth * FIT);
         canvas.height = Math.round(innerHeight * FIT);
+        canvas.style.filter = !own && blurred.matches ? "blur(14px)" : "";
       }
       points.push({ x, y, size, age: 0 });
       points = points.slice(-90);

@@ -901,6 +901,9 @@ export function cassetteScene(host, { reduced }) {
     if (idle && last && now - last < 30) return wake();
     // Sitting in its corner while the page scrolls, its bob is not missed, and the graphics chip has the page to draw.
     if (idle && last && !state.roll && document.documentElement.classList.contains("scrolling")) return wake();
+    // Sixty drawings a second at the most: on a 120 or 165Hz screen, redrawing the model on every refresh took more than a
+    // laptop's built-in graphics or a phone had to spare, and frames of the scroll were lost.
+    if (last && now - last < 15.5) return wake();
     const dt = Math.min(0.05, (now - (last || now - 16)) / 1000);
     last = now;
     onFrame?.();

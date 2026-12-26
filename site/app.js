@@ -372,6 +372,7 @@ async function start() {
     // reached the card itself is not kept waiting.
     hero.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && calm(300).then(startLiquid), { passive: true });
     hero.addEventListener("pointermove", (e) => !liquidStarted && e.pointerType === "mouse" && nearCard(e) && startLiquid(), { passive: true });
+    hero.addEventListener("pointercancel", () => (pokeAt = null), { passive: true }); // it was the start of a scroll
     hero.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return startLiquid();
       // A touch away from the card is only someone scrolling.

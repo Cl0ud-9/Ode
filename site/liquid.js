@@ -1128,24 +1128,44 @@ export function liquidCard({ hero, card, reduced, onEngage }) {
   };
   const at = (e) => { const c = canvas.getBoundingClientRect(); return [e.clientX - c.left, e.clientY - c.top]; };
   const touch = (e) => e.pointerType !== "mouse";
+  /** The material feels the pointer at `e`. */
+  const feel = (type, e) => {
+    engage();
+    // The card may have moved since it was measured (its float, a reflow): measure it again before the material wakes.
+    if (!root.classList.contains("liquid-live")) layout();
+    engine.pointer(type, ...at(e), touch(e));
+  };
+  // A finger near the card is more often scrolling past than playing with it, and breaking the card apart then was both
+  // unasked for and costly in the middle of a scroll. So it answers a tap, or a finger drawn sideways, and nothing else.
+  let finger = null; // where a finger went down near the card, and whether it has since been drawn sideways
+  const lift = (e) => {
+    if (finger?.stir) engine?.pointer("up", 0, 0, true);
+    else if (finger && e.type === "pointerup" && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) < 10) {
+      feel("down", e);
+      setTimeout(() => engine?.pointer("up", 0, 0, true), 90);
+    }
+    finger = null;
+  };
   hero.addEventListener("pointermove", (e) => {
     if (!engine) return;
-    if (near(e)) {
-      engage();
-      // The card may have moved since it was measured (its float, a reflow): measure it again before the material wakes.
-      if (!root.classList.contains("liquid-live")) layout();
-      engine.pointer("move", ...at(e), touch(e));
+    if (!touch(e)) {
+      if (near(e)) feel("move", e);
+      else engine.pointer("leave", 0, 0, false);
+      return;
     }
-    else engine.pointer("leave", 0, 0, touch(e));
+    if (!finger) return;
+    const across = Math.abs(e.clientX - finger.x);
+    if (!finger.stir && across > 14 && across > 1.5 * Math.abs(e.clientY - finger.y)) { finger.stir = true; feel("down", e); }
+    if (finger.stir) feel("move", e);
   });
   hero.addEventListener("pointerdown", (e) => {
     if (!engine || !near(e)) return;
-    engage();
-    if (!root.classList.contains("liquid-live")) layout();
-    engine.pointer("down", ...at(e), touch(e));
+    if (touch(e)) finger = { x: e.clientX, y: e.clientY, stir: false };
+    else feel("down", e);
   });
-  hero.addEventListener("pointerup", (e) => engine?.pointer("up", 0, 0, touch(e)));
-  hero.addEventListener("pointerleave", (e) => engine?.pointer("leave", 0, 0, touch(e)));
+  hero.addEventListener("pointerup", (e) => (touch(e) ? lift(e) : engine?.pointer("up", 0, 0, false)));
+  hero.addEventListener("pointercancel", lift); // the page took the finger to scroll with
+  hero.addEventListener("pointerleave", (e) => !touch(e) && engine?.pointer("leave", 0, 0, false));
 
   // The simulation runs only while the hero is on screen and the tab is in front.
   let onScreen = true;
