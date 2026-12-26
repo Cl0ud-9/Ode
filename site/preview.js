@@ -381,6 +381,8 @@ export function preview({ root, card, reduced }) {
     // Closed again, it is back on side A.
     if (!on && root.classList.contains("big") && scene?.side() === "b") turnOver();
     root.classList.toggle("big", on);
+    // The page behind holds still while the large cassette is over it.
+    document.documentElement.classList.toggle("held-page", on);
     size.setAttribute("aria-expanded", String(on));
     if (on) flipside();
     say();
@@ -527,6 +529,10 @@ export function preview({ root, card, reduced }) {
     }
     if (!held) return;
     held.moved ||= Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8;
+    // A finger has no hover: on the large cassette, pulling up or down tips it, as far as the mouse does.
+    if (e.pointerType !== "mouse" && held.moved && root.classList.contains("big")) {
+      scene?.lean(0, Math.max(-0.5, Math.min(0.5, (e.clientY - held.y) / (r.height * 0.6))));
+    }
     if (held.moved && !held.move) clearTimeout(held.timer); // it is a flip, not a carry
     // It turns over along its own length: up and down while it stands on its side.
     const at = way < 0.5 && root.classList.contains("lead") ? e.clientY : e.clientX;
@@ -546,6 +552,7 @@ export function preview({ root, card, reduced }) {
     clearTimeout(timer);
     root.classList.remove("lifted");
     scene?.release(e.timeStamp - at < 90 ? speed : 0); // held still before letting go: no flick
+    if (e.pointerType !== "mouse") scene?.lean(0, 0); // and it comes level again
     if (move) return moved ? settle() : undefined; // put down: neither a click nor a flip
     if (moved) return say();
     if (cancelled) return;
