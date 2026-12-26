@@ -43,6 +43,8 @@ Ode reads your listening from [ListenBrainz](https://listenbrainz.org), takes it
 
 The [live demo](https://ode.cl0ud-9.workers.dev) is the author's own deployment, so it shows the author's listening. Add `?demo` to its address to see the sample card instead.
 
+The website also has a cassette player for that listening: turn the tape, flip it over for earlier songs, hold and drag it to another corner, and play a 30-second preview from Apple Music when Apple has the song.
+
 <br>
 
 <p align="center">
@@ -66,7 +68,7 @@ The [live demo](https://ode.cl0ud-9.workers.dev) is the author's own deployment,
 <table>
   <tr>
     <td width="50%" valign="top"><b>Colours from the cover</b><br>A Material-style tonal palette is built from each album, with contrast checked so text stays readable in light and dark.</td>
-    <td width="50%" valign="top"><b>A cover for every song</b><br>Ode asks Apple's iTunes and MusicBrainz with the Cover Art Archive (and Genius, with a free token), and as a last resort reads the official cover off the artist's YouTube "Topic" upload. If none has it, the card draws a tonal placeholder, seeded from the artist and album so each one gets its own colours.</td>
+    <td width="50%" valign="top"><b>A cover for every song</b><br>Ode asks Apple's iTunes, YouTube Music and MusicBrainz with the Cover Art Archive (and Genius, with a free token), and as a last resort reads the official cover off the artist's YouTube "Topic" upload. If none has it, the card draws a tonal placeholder, seeded from the artist and album so each one gets its own colours.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><b>A wave while you listen</b><br>The Material 3 Expressive wavy line spans the card and travels while a song plays. It is not a progress bar: neither ListenBrainz nor Last.fm reports where you are in a song. When nothing plays, there is no line at all.</td>
@@ -83,6 +85,10 @@ The [live demo](https://ode.cl0ud-9.workers.dev) is the author's own deployment,
   <tr>
     <td width="50%" valign="top"><b>No database, no always-on server</b><br>One Cloudflare Worker on the free plan. No API key is needed.</td>
     <td width="50%" valign="top"><b>Yours alone</b><br>Ode is not a shared service. Each person runs their own copy, so your card is fast and private to you, and never competes with anyone else for limits.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><b>A comic-panel look</b><br>Speed lines, halftone dots and a two-ink outline round the cover. The expressive card sets the song title in a comic face that travels inside the image, and the minimal card its status line.</td>
+    <td width="50%" valign="top"><b>Extras for your README</b><br>A strip of the covers you played just before (<code>recent=</code>), a one-line <a href="#a-badge-for-one-line-of-text">badge</a>, and a <a href="#make-the-card-open-the-song">link that opens the song on the card</a>.</td>
   </tr>
 </table>
 
@@ -255,7 +261,7 @@ They are not identical. This is what changes:
 |---|---|---|
 | Cost to run | Free, no key | Needs a key, and Last.fm Pro for it |
 | Now playing | Yes, if your player sends it | Yes, if your player sends it |
-| Covers | Apple, MusicBrainz and the Cover Art Archive, plus Genius and YouTube with their free keys | The same, with Last.fm's own catalogue asked first |
+| Covers | Apple, YouTube Music, MusicBrainz and the Cover Art Archive, plus Genius and YouTube with their free keys | The same, with Last.fm's own catalogue asked first |
 | Mood (the wave's tempo) | From MusicBrainz tags, then the artist's, then the song's genre on Apple Music. Less reliable: songs those catalogues lack stay at a steady tempo | From Last.fm's tags, usually richer |
 | Song length | From MusicBrainz when it lists the studio recording, else from the song's YouTube Music listing; unknown only when neither has it | From Last.fm |
 | "47 plays" on the idle card | Not shown: ListenBrainz gives no per-song count for a listener | Shown |
@@ -306,7 +312,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the data model, caching and
 - **No progress bar.** Neither service reports a playback position, so the wave simply spans the card while something plays rather than inventing progress.
 - **How fast.** A new song is noticed within about 5 seconds of the service hearing about it, and its cover is fetched at that moment, so a reload shortly after shows both. If a cover takes over 1.5 seconds, the song appears first and the cover a moment later.
 - **Free-plan budget.** Polling every 5 seconds is about 17,000 Durable Object requests a day (the free plan allows 100,000). Polling slows after hours of silence and stops for users no longer in `LISTEN_USER`.
-- **Fonts vary by device.** The card's text uses the reader's system fonts, which an SVG image cannot change. Titles are measured conservatively and shortened with an ellipsis rather than overflowing, and Latin, Indic, Arabic, CJK and emoji titles are all fitted.
+- **Fonts vary by device.** The comic lettering travels inside the card, in capitals. All other text, and any letter that face does not have, uses the reader's system fonts. Titles are measured conservatively and shortened with an ellipsis rather than overflowing, and Latin, Indic, Arabic, CJK and emoji titles are all fitted.
 - Verify SVG behaviour on GitHub itself: see [docs/VERIFY-ON-GITHUB.md](docs/VERIFY-ON-GITHUB.md).
 
 </details>
