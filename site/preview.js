@@ -343,6 +343,13 @@ export function preview({ root, card, reduced }) {
   root.addEventListener("pointerleave", () => { hovering = false; ask(); });
   draw();
 
+  // Every few seconds, while nothing plays, the Play bubble hops to be noticed (see .nudging in styles.css).
+  if (!reduced) setInterval(() => {
+    if (document.hidden || document.documentElement.classList.contains("scrolling")) return;
+    root.classList.add("nudging");
+    setTimeout(() => root.classList.remove("nudging"), 700);
+  }, 3600);
+
   /** Shown once it is drawn: it springs in, the tape making one turn as it comes. */
   function arrive() {
     root.classList.remove("waiting");

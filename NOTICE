@@ -41,6 +41,9 @@ Website cassette (site/cassette.js): drawn with three.js 0.188.0 (site/vendor/th
 Copyright 2010-2026 Three.js Authors (site/vendor/three-LICENSE.txt). Its song previews are Apple's, played from Apple's
 servers by the visitor's browser beside a link to Apple Music, and belong to their rights holders.
 
+Website smooth wheel scrolling: Lenis 1.3.32 (site/vendor/lenis.js), MIT licence, Copyright darkroom.engineering
+(site/vendor/lenis-LICENSE.txt).
+
 Listening data shown by a deployment comes from ListenBrainz (https://listenbrainz.org), or from Last.fm when that is chosen.
 Album art and track metadata come from Genius, Apple's iTunes Search, MusicBrainz and the Cover Art Archive, Last.fm
 (when it is the provider) and YouTube art tracks, and belong to their respective rights holders.

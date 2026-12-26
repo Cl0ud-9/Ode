@@ -898,9 +898,9 @@ export function cassetteScene(host, { reduced }) {
     // Only idling (a slow bob): thirty frames a second is plenty, and half the power.
     const idle = !state.turning && !state.held && !state.out && !state.apart && Math.abs((state.wanted ? 1 : 0) - state.shown) < 0.01 && Math.abs(state.turn) < 0.05 && Math.abs(state.goal - state.drag) < 0.02 && !state.swing
       && Math.abs(state.toYaw - state.yaw) < 0.005 && Math.abs(state.toPitch - state.pitch) < 0.005;
-    if (idle && last && now - last < 30) return wake();
+    if (idle && last && now - last < 28) return nap(28 - (now - last));
     // Sitting in its corner while the page scrolls, its bob is not missed, and the graphics chip has the page to draw.
-    if (idle && last && !state.roll && document.documentElement.classList.contains("scrolling")) return wake();
+    if (idle && last && !state.roll && document.documentElement.classList.contains("scrolling")) return nap(120);
     // Sixty drawings a second at the most: on a 120 or 165Hz screen, redrawing the model on every refresh took more than a
     // laptop's built-in graphics or a phone had to spare, and frames of the scroll were lost.
     if (last && now - last < 15.5) return wake();
@@ -971,10 +971,13 @@ export function cassetteScene(host, { reduced }) {
       state.settling = state.turning; // one last drawing after it stops
     }
     renderer.render(scene, camera);
-    if (visible && (!reduced || state.turning || state.held)) wake();
+    if (visible && (!reduced || state.turning || state.held)) { if (idle) nap(24); else wake(); }
     else last = 0;
   };
   function wake() { if (!frame && visible) frame = requestAnimationFrame(loop); }
+  /** As wake(), but not before `ms` have passed: an idle cassette asks for no frame it would only let go by. */
+  let napping = 0;
+  const nap = (ms) => { napping ||= setTimeout(() => { napping = 0; wake(); }, ms); };
 
   // Rebuilding the drawing surface costs a frame or more. Docking and leaving the dock change only its size, not its
   // shape, so the old one is stretched until things have settled.

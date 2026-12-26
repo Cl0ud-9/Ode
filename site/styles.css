@@ -152,6 +152,16 @@ html { -webkit-tap-highlight-color: transparent; }
 .scrolling .glow { animation-play-state: paused; }
 /* So do the ribbons' records: three dozen of them turning cost frames, and on a moving band the turn is not seen. */
 .scrolling .marquee-track span::after { animation-play-state: paused; }
+/* The small loops too: while the page is moving, nobody sees them stop. */
+.scrolling .float, .scrolling .eq i, .scrolling .player-play { animation-play-state: paused; }
+/* The still copy of a card that stands in for it during a swipe (app.js stillCards). */
+.card-still { position: absolute; pointer-events: none; }
+/* And what is off the screen does not move at all until it is back (app.js restOffScreen): the browser went on working
+   out every turning record and bar on every frame, seen or not. */
+.away, .away *, .away *::before, .away *::after { animation-play-state: paused !important; }
+.now-chip:not(.show) .eq i { animation: none; }
+/* While the wheel's scrolling is eased (app.js smoothWheel), the browser's own easing keeps out of the way. */
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
 /* The two dearest touches rest as well, and are back the moment the page is still: the film grain, which blends the whole
    screen afresh on every frame, and the bending of the light at the bar's edges. The bar stays frosted meanwhile. */
 @media (min-width: 961px) and (pointer: fine) {
@@ -273,11 +283,12 @@ html { -webkit-tap-highlight-color: transparent; }
 
 /* Equaliser bars: the "playing" signal, paced by the song's mood. */
 .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex: none; }
-.eq i { width: 3px; height: 35%; border-radius: 2px; background-color: currentColor; animation: eq var(--beat, 1s) ease-in-out infinite alternate; }
+.eq i { width: 3px; height: 100%; border-radius: 2px; background-color: currentColor; transform-origin: bottom; transform: scaleY(0.35); animation: eq var(--beat, 1s) ease-in-out infinite alternate; }
 .eq i:nth-child(2) { animation-delay: -0.35s; }
 .eq i:nth-child(3) { animation-delay: -0.7s; }
 .eq i:nth-child(4) { animation-delay: -0.15s; }
-@keyframes eq { 0% { height: 25%; } 50% { height: 100%; } 100% { height: 45%; } }
+/* By scale, not by height: a height that changes has the browser lay the page out again on every frame. */
+@keyframes eq { 0% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } 100% { transform: scaleY(0.45); } }
 .live .eq { display: none; color: var(--md-primary); }
 .live.playing .eq { display: inline-flex; }
 .live.playing .dot { display: none; }
@@ -441,8 +452,10 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .player-flip { rotate: 2deg; }
 .dock-size { font-size: 0.875rem; rotate: -3deg; }
 /* It waits to be asked, until something is playing. */
-.dock:not(.playing):not(.big) .player-play { animation: nudge 3.6s var(--ease) infinite; }
-@keyframes nudge { 0%, 82%, 100% { translate: 0 0; } 86% { translate: 0 -6px; } 90% { translate: 0 0; } 94% { translate: 0 -3px; } }
+/* The hop is played once each time preview.js asks for it. As one long animation that mostly stood still, it had the
+   browser working out the page's styles again on every frame it was up, for as long as the page was open. */
+.dock.nudging:not(.playing):not(.big) .player-play { animation: nudge 650ms var(--ease); }
+@keyframes nudge { 0%, 44%, 100% { translate: 0 0; } 22% { translate: 0 -6px; } 67% { translate: 0 -3px; } }
 .flip-b:not(.playing):not(.sorry) .player-play { display: none; }
 /* Where the music comes from, said the same way: a bubble that turns up with the song. */
 .player-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0; font-size: 0.875rem; text-decoration: none; rotate: -1.5deg; animation: said 420ms var(--spring) both; }
@@ -532,6 +545,12 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .marquee.back span { color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--md-on-surface) 45%, transparent); }
 .marquee.back span::after { color: var(--md-primary); }
 .marquee.back .now-ribbon { -webkit-text-stroke: 0; color: var(--md-primary); }
+/* On a phone the lean is set a few times a second (app.js), and each band, on a layer of its own, eases between. */
+@media (pointer: coarse) {
+  .marquee { will-change: transform; }
+  .marquee.back { transition: transform 240ms linear; }
+  .marquee.front { transition: var(--colour), transform 240ms linear; }
+}
 @keyframes slide { to { transform: translateX(-50%); } }
 
 /* Sections */
