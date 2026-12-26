@@ -17,7 +17,8 @@ async function findPreview(title, artist) {
   const wanted = names(artist), first = artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim();
   const region = navigator.language?.split("-")[1]?.toUpperCase() || "US";
   for (const country of new Set([region, "US", "IN"])) {
-    const q = new URLSearchParams({ term: `${title} ${first}`, media: "music", entity: "song", limit: "10", country });
+    // No "media=music": asked from an iPhone, Apple answers that with a redirect into its Music app, which fetch cannot follow.
+    const q = new URLSearchParams({ term: `${title} ${first}`, entity: "song", limit: "10", country });
     const res = await fetch(`https://itunes.apple.com/search?${q}`);
     if (!res.ok) throw new Error(String(res.status));
     // Whole names only: "Khan" is not "Zaid Khan". Of those that pass, the one sharing most of the credit.
@@ -289,7 +290,10 @@ export function preview({ root, card, reduced }) {
     const fromX = V * (spring - 1) - 60 * (1 - spring) + 16 * hover;
     const [edge, side] = root.dataset.corner;
     const toX = side === "l" ? dr + dw / 2 : vw - dr - dw / 2;
-    const toY = edge === "t" ? HEAD + 0.375 * dw : innerHeight - db - foot - 8 - 0.375 * dw;
+    // The bottom of what can be seen. While a phone is putting its address bar away in a fast scroll, innerHeight still says
+    // the shorter height until the scroll ends: aimed by that, it arrived too high and dropped when the page stopped.
+    const seen = window.visualViewport?.scale === 1 ? visualViewport.height : innerHeight;
+    const toY = edge === "t" ? HEAD + 0.375 * dw : seen - db - foot - 8 - 0.375 * dw;
     // Out sideways first, then down into the corner.
     const x = curve(fromX, fromX + vw * 0.4, toX, toX, e), at = curve(y, y - 40, toY + (edge === "t" ? 120 : -120), toY, e);
     // At rest it sits on whole pixels, which keeps its lettering sharp.

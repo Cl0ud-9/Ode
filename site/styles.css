@@ -629,8 +629,10 @@ h2 { margin: 0 0 18px; font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 1; fo
    way back down). The word being read takes the accent colour with a soft glow, then settles to full ink. app.js sets --lit
    and --hot (0 to 1) on each word; until it does, and under reduced motion, every word is full ink. */
 .words.reading .w {
-  color: color-mix(in srgb, color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 100%), var(--md-on-surface)) calc(16% + max(var(--lit, 0), var(--hot, 0)) * 84%), var(--md-surface));
-  text-shadow: 0 0 28px color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 70%), transparent);
+  color: color-mix(in srgb, color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 100%), var(--md-on-surface)) calc(16% + max(var(--lit, 0), var(--hot, 0)) * 84%), var(--md-surface)); }
+/* The glow is drawn only for the words that have one: a wide blur under every word of type this large, even an unseen
+   one, was the costliest thing in a scroll on a phone. */
+.words.reading .w.hot { text-shadow: 0 0 28px color-mix(in srgb, var(--md-primary) calc(var(--hot, 0) * 70%), transparent);
 }
 
 /* Get yours */
@@ -872,3 +874,22 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 
 /* The liquid card draws a little past its card: on a narrow window that must not make the page scroll sideways. */
 main { overflow-x: clip; }
+
+/* A short phone: the line about what played is on the card anyway, and without it the card fits on the first screen. */
+@media (max-width: 960px) and (max-height: 600px) and (orientation: portrait) {
+  .hero.wrap { padding-top: 8px; }
+  .hero-copy > .live { display: none; }
+  .hero-copy > h1 { margin-bottom: 18px; }
+  .hero > .hero-art { margin-bottom: 20px; }
+}
+
+/* A phone held sideways: the words on the left and the card beside them, so both are on the first screen. */
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  :root { --peek: min(9vw, 16vh); }
+  .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 20px; padding-top: 4px; padding-bottom: 40px; }
+  .hero-copy > * { grid-column: 1; }
+  .hero > .hero-art { grid-column: 2; grid-row: 1 / span 5; align-self: start; margin: 24px 0 0; }
+  .hero-copy > .live { display: none; }
+  .hero-copy > h1 { margin-bottom: 12px; font-size: clamp(1.75rem, 9vh, 3rem); }
+  .hero-copy > .cta { justify-content: flex-start; }
+}

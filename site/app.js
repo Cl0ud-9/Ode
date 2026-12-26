@@ -526,7 +526,10 @@ function morpher(el, order, offset, spin) {
   let to = from, changed = performance.now(), turn = 0, last = changed, settled = true;
   const TWEEN = 1400;
   let drawn = 0;
+  // Hidden on a narrow screen (see the stylesheet): nothing is drawn for it there.
+  const narrow = matchMedia("(max-width: 960px)");
   const frame = (now) => {
+    if (narrow.matches) { last = now; requestAnimationFrame(frame); return; }
     if (!state.heroOn || now - drawn < 30) { if (!state.heroOn) last = now; requestAnimationFrame(frame); return; }
     drawn = now;
     const mood = MOOD[state.mood] ?? MOOD.steady;
@@ -634,6 +637,8 @@ function readingLight(el) {
   const EASE_MS = 140;
   let shown = 0, frame = 0, last = 0, near = !("IntersectionObserver" in window);
   const written = [];
+  // Every new shade repaints a whole paragraph of very large type. A phone gets a few shades a word, not one a frame.
+  const fine = matchMedia("(pointer: coarse)").matches ? (v) => Math.round(v * 3) / 3 : (v) => v;
   // From nothing lit with the paragraph's top low on the screen, to all lit by the time it is a fifth of the way down, while
   // the whole of it is still comfortably in view.
   const target = () => Math.min(1, Math.max(0, (0.85 - el.getBoundingClientRect().top / innerHeight) / 0.65)) * (words.length + EDGE);
@@ -641,11 +646,12 @@ function readingLight(el) {
   const paint = () => words.forEach((w, i) => {
     // The glow rises as the light enters the word (nothing before that) and fades more slowly behind it.
     const past = shown - i - 1;
-    const lit = clamp((shown - i) / EDGE).toFixed(3), hot = clamp(past < 0 ? 1 + past : 1 - past / 1.6).toFixed(3);
+    const lit = fine(clamp((shown - i) / EDGE)).toFixed(3), hot = fine(clamp(past < 0 ? 1 + past : 1 - past / 1.6)).toFixed(3);
     if (written[i] === `${lit} ${hot}`) return;
     written[i] = `${lit} ${hot}`;
     w.style.setProperty("--lit", lit);
     w.style.setProperty("--hot", hot);
+    w.classList.toggle("hot", hot > 0);
   });
   const step = (now) => {
     const goal = target(), dt = Math.min(64, now - last);
