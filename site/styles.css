@@ -537,6 +537,9 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .dock.big .player-bar { position: static; }
 .dock.big .player-link { position: absolute; top: 2%; right: 3%; z-index: 2; font-size: 1rem; rotate: 3deg; }
 .dock.big .player-link { --x: 43.5px; }
+/* Held clear of the cassette; on a short screen there is no room above, and it stays put. */
+.dock.big .player-link { margin-top: clamp(-28px, (420px - 100vh) / 6, 0px); }
+@media (max-width: 700px) { .dock.big .player-link { margin-top: clamp(-48px, (420px - 100vh) / 6, 0px); } }
 /* Nothing below the large cassette moves when the music starts or the words change: each thing keeps its room, and
    comes and goes by fading. */
 .dock.big .player-play, .dock.big .player-flip { min-width: 13.5rem; }
