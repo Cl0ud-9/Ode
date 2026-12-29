@@ -13,11 +13,14 @@ export function shareButton(button) {
   const zap = () => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !button.animate) return;
     button.animate([{ scale: "0.82" }, { scale: "1.14", offset: 0.55 }, { scale: "1" }], { duration: 380, easing: "ease-out" });
+    // Laid on the page round the button, not inside it: in it they would be given the bubble's shadows too.
+    const at = button.getBoundingClientRect();
     for (let i = 0; i < 8; i++) {
       const stroke = document.createElement("i");
       stroke.className = "zap";
       stroke.setAttribute("aria-hidden", "true");
-      button.append(stroke);
+      stroke.style.cssText = `left:${at.left + at.width / 2}px;top:${at.top + at.height / 2}px`;
+      document.body.append(stroke);
       const turn = `rotate(${i * 45 + 22}deg)`;
       stroke.animate([{ transform: `${turn} translateY(-18px) scaleY(0.4)` }, { transform: `${turn} translateY(-32px) scaleY(1)`, offset: 0.6 }, { transform: `${turn} translateY(-40px) scaleY(0)` }], { duration: 420, easing: "ease-out" })
         .finished.finally(() => stroke.remove());

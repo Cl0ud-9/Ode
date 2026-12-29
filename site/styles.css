@@ -454,12 +454,20 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .player-stage canvas { position: absolute; left: -18%; top: -18%; width: 136%; height: 136%; display: block; pointer-events: none; }
 .player-bar { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 8px; }
 /* The cassette's buttons are comic speech bubbles: inked, a little askew, with a hard shadow in the song's colour. */
-.say { position: relative; flex: none; font: 400 1rem/1.1 "Ode Comic", var(--font, system-ui), sans-serif; letter-spacing: 0.04em; white-space: nowrap; padding: 8px 13px 7px; border: 2.5px solid #160a10; border-radius: 14px; background: #fff3df; color: #160a10; box-shadow: 3px 4px 0 var(--md-primary); rotate: -2deg; cursor: pointer; transition: scale 400ms var(--spring), opacity 200ms var(--ease), background-color 300ms var(--ease); }
+.say { position: relative; flex: none; font: 400 1rem/1.1 "Ode Comic", var(--font, system-ui), sans-serif; letter-spacing: 0.04em; white-space: nowrap; padding: 8px 13px 7px; border: 2.5px solid #160a10; border-radius: 14px; background: #fff3df; color: #160a10; rotate: -2deg; cursor: pointer; transition: scale 400ms var(--spring), opacity 200ms var(--ease), background-color 300ms var(--ease); }
 /* The tail, pointing up at whoever is talking. */
-.say::before { content: ""; position: absolute; left: 18px; top: -8px; width: 11px; height: 11px; background: inherit; border-left: 2.5px solid #160a10; border-top: 2.5px solid #160a10; rotate: 45deg; }
+/* Two triangles, one laid on the other: ink, then the bubble's own paper a line's width further in, running over the
+   border, so that the outline goes round bubble and tail in one stroke. Both are cut from sheets 12px larger than the
+   bubble all round: two dots' spacing, so the dots on the tail fall on the same grid as the bubble's and carry on into it.
+   --x or --y is where the middle of the tail sits, measured on that sheet. */
+.say { --x: 35.5px;
+  --ink: polygon(var(--x) 1.5px, calc(var(--x) + 9px) 10.5px, calc(var(--x) - 9px) 10.5px);
+  --paper: polygon(var(--x) 5.04px, calc(var(--x) + 9px) 14.04px, calc(var(--x) - 9px) 14.04px); }
+.say::before, .say::after { content: ""; position: absolute; inset: -12px; background: #160a10; clip-path: var(--ink); pointer-events: none; }
+.say::after { background: inherit; clip-path: var(--paper); }
 .say:hover { scale: 1.07; }
 .say:active { scale: 0.94; }
-.player-play { font-size: 1.1875rem; background: var(--md-primary); color: var(--md-on-primary); box-shadow: 3px 4px 0 #160a10, 0 8px 22px var(--card-shadow); }
+.player-play { font-size: 1.1875rem; background: var(--md-primary); color: var(--md-on-primary); }
 .player-flip { rotate: 2deg; }
 .dock-size { font-size: 0.875rem; rotate: -3deg; }
 /* It waits to be asked, until something is playing. */
@@ -480,12 +488,14 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .dock.lead .player-bar { position: absolute; flex-direction: column; align-items: flex-start; gap: 34px; }
 @media (min-width: 961px) { .dock.lead .say { width: 108px; white-space: normal; text-align: center; padding-inline: 6px; font-size: 1.0625rem; } }
 /* Beside the cassette, so their tails point back at it. */
-.dock.lead .say::before { left: -8px; rotate: -45deg; }
+.dock.lead .say, .say.live-share {
+  --ink: polygon(3.5px var(--y), 12.5px calc(var(--y) - 9px), 12.5px calc(var(--y) + 9px));
+  --paper: polygon(7.04px var(--y), 16.04px calc(var(--y) - 9px), 16.04px calc(var(--y) + 9px)); }
 /* The upper one speaks from its foot, the lower one from its head: both point in towards the reels. */
-.dock.lead .player-play::before { top: auto; bottom: 8px; }
-.dock.lead .player-flip::before { top: 8px; }
+.dock.lead .player-play { --y: calc(100% - 28px); }
+.dock.lead .player-flip { --y: 28px; }
 .dock.lead .dock-size { display: none; }
-.dock.lead .player-link::before { top: 8px; }
+.dock.lead .player-link { --y: 28px; }
 /* The longest line of the three, so it gets the room to break once, not twice. */
 @media (min-width: 961px) { .dock.lead .player-link { width: 128px; font-size: 0.9375rem; text-wrap: balance; } }
 
@@ -499,7 +509,6 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .dock:not(.big):not(.lead) .player-play { position: relative; top: -30px; }
 .dock:not(.big):not(.lead) .player-flip { position: absolute; top: 2px; left: 0; }
 .dock:not(.big):not(.lead) .dock-size { position: absolute; top: 2px; right: 0; }
-.dock:not(.big):not(.lead) :is(.player-flip, .dock-size)::before { top: auto; bottom: -8px; rotate: 225deg; }
 .dock:not(.big):not(.lead) .player-flip, .dock:not(.big):not(.lead) .dock-size { opacity: 0; visibility: hidden; transition: opacity 160ms 250ms, visibility 0s 410ms; }
 /* There while the pointer is on the cassette (or the keyboard is on one of them), and gone soon after it leaves, playing
    or not. The short wait is for the pointer to cross the gap to them; a click must not leave them standing. */
@@ -527,7 +536,7 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 /* On the large cassette it sits over the top right corner, its tail pointing down at it. */
 .dock.big .player-bar { position: static; }
 .dock.big .player-link { position: absolute; top: 2%; right: 3%; z-index: 2; font-size: 1rem; rotate: 3deg; }
-.dock.big .player-link::before { top: auto; bottom: -8px; left: 26px; rotate: 225deg; }
+.dock.big .player-link { --x: 43.5px; }
 /* Nothing below the large cassette moves when the music starts or the words change: each thing keeps its room, and
    comes and goes by fading. */
 .dock.big .player-play, .dock.big .player-flip { min-width: 13.5rem; }
@@ -879,13 +888,13 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 
 /* The cassette's speech: inked, dotted like newsprint toward the foot, printed a little off register. */
 .say { background-image: linear-gradient(172deg, #fff3df00 40%, #fff3df00), radial-gradient(circle, rgb(22 10 16 / 0.17) 1.1px, transparent 1.6px); background-size: auto, 6px 6px;
-  text-shadow: 1px 0 0 rgb(255 47 179 / 0.45), -1px 0 0 rgb(20 200 255 / 0.55); box-shadow: 4px 5px 0 var(--md-primary), -2px -2px 0 var(--misprint-cool); }
+  text-shadow: 1px 0 0 rgb(255 47 179 / 0.45), -1px 0 0 rgb(20 200 255 / 0.55); filter: drop-shadow(4px 5px 0 var(--md-primary)) drop-shadow(-2px -2px 0 var(--misprint-cool)); }
 .say::before { background-image: none; }
-.player-play { box-shadow: 4px 5px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool), 0 8px 22px var(--card-shadow); }
+.player-play { filter: drop-shadow(4px 5px 0 var(--ink-line)) drop-shadow(-2px -2px 0 var(--misprint-cool)) drop-shadow(0 8px 11px var(--card-shadow)); }
 /* Reached for, it swells, drawn "on twos" like a held animation frame. It only grows from its middle: a bubble that moves on hover
    slips out from under a pointer at its edge, comes back, and shakes. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .dock .say:hover { animation: jolt 360ms steps(3, jump-none); box-shadow: 6px 7px 0 var(--md-primary), -4px -3px 0 var(--misprint-cool); }
+  .dock .say:hover { animation: jolt 360ms steps(3, jump-none); filter: drop-shadow(6px 7px 0 var(--md-primary)) drop-shadow(-4px -3px 0 var(--misprint-cool)); }
   /* The Apple Music bubble keeps its pop-in listed under the jolt: dropped from the list, it would be run again, from
      nothing, as the pointer left. */
   .dock .player-link:hover { animation: said 420ms var(--spring) both, jolt 360ms steps(3, jump-none); }
@@ -911,12 +920,12 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 /* "Share" is one of the cassette's speech bubbles, small, its tail pointing back at the song it offers. */
 .say.live-share { display: inline-flex; align-items: center; gap: 5px; margin: -8px 4px -8px 6px; padding: 6px 11px 5px; font-size: 0.9375rem; line-height: 1; rotate: -3deg; }
 .say.live-share[hidden] { display: none; }
-.say.live-share::before { left: -8px; top: 50%; margin-top: -6px; rotate: -45deg; }
+.say.live-share { --y: 50%; }
 .live-share svg { width: 13px; height: 13px; fill: currentColor; translate: 0 -1px; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .say.live-share:hover { animation: jolt 360ms steps(3, jump-none); } }
 /* The tap sets off a ring of short inked strokes, as when something is sensed (share.js). */
-.live-share .zap { position: absolute; left: 50%; top: 50%; width: 3px; height: 11px; margin: -5px 0 0 -1px; border-radius: 3px; background: var(--md-primary); pointer-events: none; }
-.live-share .zap:nth-of-type(even) { background: var(--misprint-warm); }
+.zap { z-index: 210; position: fixed; width: 3px; height: 11px; margin: -5px 0 0 -1px; border-radius: 3px; background: var(--md-primary); pointer-events: none; }
+.zap:nth-of-type(even) { background: var(--misprint-warm); }
 
 /* ---------- This week ---------- */
 #week[hidden] { display: none; }
@@ -953,12 +962,15 @@ button.week-art:disabled { cursor: default; }
 .say.shout { position: absolute; z-index: 2; cursor: default; rotate: calc(var(--lean, 0deg) + var(--tilt, 0deg)); }
 .say.shout[hidden] { display: none; }
 .week-loop { top: 0; left: 8%; --lean: -3deg; }
-.say.week-again { top: 0; right: -6px; margin-top: -4px; --lean: 3deg; background-color: var(--md-primary); color: var(--md-on-primary); box-shadow: 4px 5px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool); }
+.say.week-again { top: 0; right: -6px; margin-top: -4px; --lean: 3deg; background-color: var(--md-primary); color: var(--md-on-primary); filter: drop-shadow(4px 5px 0 var(--ink-line)) drop-shadow(-2px -2px 0 var(--misprint-cool)); }
 .week-streak { bottom: 0; left: 24%; --lean: -2deg; }
-.week-loop::before, .week-again::before { top: auto; bottom: -8px; rotate: 225deg; }
-.week-loop::before { left: 20px; }
-.week-again::before { left: auto; right: 22px; }
-.week-streak::before { left: auto; right: 26px; }
+.say.week-loop { --x: 37.5px; }
+.say.week-again { --x: calc(100% - 39.5px); }
+.say.week-streak { --x: calc(100% - 43.5px); }
+/* The tails that point down, after everything that places a bubble. */
+.dock:not(.big):not(.lead) :is(.player-flip, .dock-size), .dock.big .player-link, .say.week-loop, .say.week-again {
+  --ink: polygon(var(--x) calc(100% - 1.5px), calc(var(--x) - 9px) calc(100% - 10.5px), calc(var(--x) + 9px) calc(100% - 10.5px));
+  --paper: polygon(var(--x) calc(100% - 5.04px), calc(var(--x) - 9px) calc(100% - 14.04px), calc(var(--x) + 9px) calc(100% - 14.04px)); }
 .week-loop.hop { animation: nudge 650ms var(--ease) 2; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .say.shout:hover { scale: 1.07; animation: jolt 360ms steps(3, jump-none); } }
 @media (max-width: 900px) { .week { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
