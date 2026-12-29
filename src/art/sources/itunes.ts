@@ -5,7 +5,7 @@ import { core, norm, sameArtist } from "../match.ts";
 import type { Art, ArtOptions, Loader } from "../types.ts";
 
 const ITUNES_SEARCH = "https://itunes.apple.com/search";
-const ARTWORK_RE = /^(https:\/\/[^/]+\.mzstatic\.com\/.+\/)\d+x\d+bb\.(?:jpg|png)$/;
+const ARTWORK_RE = /^(https:\/\/[A-Za-z0-9.-]+\.mzstatic\.com\/.+\/)\d+x\d+bb\.(?:jpg|png)$/;
 
 interface ItunesHit { artistName?: string; collectionName?: string; trackName?: string; artworkUrl100?: string }
 

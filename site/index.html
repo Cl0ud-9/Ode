@@ -56,7 +56,7 @@
 <main id="top">
   <section class="hero wrap" aria-labelledby="hero-title">
     <div class="hero-copy">
-      <p class="live" id="live" aria-live="polite"><span class="dot" aria-hidden="true"></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="live-label" id="live-label">Tuning in</span><span class="live-song" id="live-song"></span></p>
+      <p class="live" id="live" aria-live="polite"><span class="dot" aria-hidden="true"></span><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="live-label" id="live-label">Tuning in</span><span class="live-song" id="live-song"></span><button type="button" class="say live-share" id="share" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 7.5 7l1.4 1.4 2.1-2.1V15h2V6.300l2.100 2.100L16.500 7zM5 10h3v2H7v7h10v-7h-1v-2h3v11H5z"/></svg><span>Share</span></button></p>
       <h1 id="hero-title">Your music, <em>in tune</em> with your README.</h1>
       <p class="sub">A now-playing card for your GitHub profile. It takes its colours from the album you're playing.</p>
       <div class="cta">
@@ -105,6 +105,21 @@
     </div>
   </div>
 
+
+  <section id="week" class="section wrap" aria-labelledby="week-title" hidden>
+    <div class="week">
+      <div class="head">
+        <h2 id="week-title">On <em>repeat.</em></h2>
+        <p class="lede">The three I kept coming back to this week.</p>
+      </div>
+      <div class="week-stage">
+        <ol class="week-songs"></ol>
+        <span class="say shout week-loop">Tap one to play!</span>
+        <span class="say shout week-again">Again? Again!</span>
+        <span class="say shout week-streak" hidden></span>
+      </div>
+    </div>
+  </section>
 
   <section id="features" class="section wrap" aria-labelledby="features-title">
     <div class="head">

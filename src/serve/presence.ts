@@ -23,9 +23,13 @@ export async function presenceSnapshot(env: Env, user: string): Promise<Snapshot
   return snap;
 }
 
-export async function presenceCard(p: Params & { user: string }, env: Env, now: number): Promise<CardOut> {
+/** The presence object keeps no artist-cover fallback, so a song with no cover of its own goes the plain way for `fallback=artist`. */
+const needsFallback = (p: Params, snap: Snapshot) => p.artistCover && snap.ok && !!snap.np && !snap.art;
+
+export async function presenceCard(p: Params & { user: string }, env: Env, now: number): Promise<CardOut | null> {
   const t0 = Date.now();
   const snap = await presenceSnapshot(env, p.user);
+  if (needsFallback(p, snap)) return null;
   const tPresence = Date.now() - t0;
   if (!snap.ok || !snap.np) {
     const data = dataForFailure(p.user, snap.reason ?? "upstream", now);
@@ -51,8 +55,9 @@ function traceOf(snap: Snapshot, np: NonNullable<Snapshot["np"]>): string {
  * What the website polls for: the card's key and trace, and nothing drawn. The key is the card's own (cardKey of the same
  * data), so it changes exactly when the card does; the card is no longer rendered every few seconds for a page left open.
  */
-export async function presenceKey(p: Params & { user: string }, env: Env, now: number): Promise<Pick<CardOut, "key" | "state" | "pollMs">> {
+export async function presenceKey(p: Params & { user: string }, env: Env, now: number): Promise<Pick<CardOut, "key" | "state" | "pollMs"> | null> {
   const snap = await presenceSnapshot(env, p.user);
+  if (needsFallback(p, snap)) return null;
   if (!snap.ok || !snap.np) {
     return { key: cardKey(dataForFailure(p.user, snap.reason ?? "upstream", now)), state: `${snap.reason ?? "upstream"} via=presence`, pollMs: POLL_MS };
   }

@@ -13,7 +13,7 @@ const names = (credit) => String(credit ?? "").split(/,|&| feat\.? | ft\.? | x |
   .map((n) => norm(n.trim().replace(/\s+(music|official)$/i, ""))).filter(Boolean);
 
 /** The preview of exactly this song, or null: none is better than someone else's song. */
-async function findPreview(title, artist) {
+export async function findPreview(title, artist) {
   const wanted = names(artist), first = artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim();
   const region = navigator.language?.split("-")[1]?.toUpperCase() || "US";
   for (const country of new Set([region, "US", "IN"])) {
@@ -46,7 +46,7 @@ export function preview({ root, card, reduced }) {
   const stage = root.querySelector(".player-stage");
   const HINT = "Click the tape to play";
   const box = root.querySelector(".dock-box"), size = root.querySelector(".dock-size");
-  let trouble = "", tint = null;
+  let trouble = "", tint = null, watcher = null;
   /** New words pop into a bubble; they do not just swap. */
   function utter(bubble, words) {
     if (bubble.textContent === words) return;
@@ -61,6 +61,7 @@ export function preview({ root, card, reduced }) {
     utter(size, root.classList.contains("big") ? "Close \u2715" : "Go big!");
     root.classList.toggle("flip-b", turned);
     root.classList.toggle("sorry", !!trouble);
+    watcher?.(playing ? picked : null);
   }
 
   /** A song picked from side B brings its own colours, read off its cover; `null` goes back to the page's. */
@@ -159,17 +160,22 @@ export function preview({ root, card, reduced }) {
   /** The front of the tape names what is playing: a song picked from side B while it plays, else the card's. */
   let pickedArt = null;
   function relabel() {
-    if (picked) scene?.label(pickedArt, picked.title, picked.artist, "B");
+    // A song picked from side B says so; one picked from "On repeat" is a front-side song like the card's.
+    if (picked) scene?.label(pickedArt, picked.title, picked.artist, picked.week ? undefined : "B");
     else scene?.label(art, song.title, song.artist);
   }
   /** Apple's cover for a side B song. Without it the label carries the words alone. */
-  async function cover(s, url) {
-    if (!url) return;
-    const img = new Image();
-    img.crossOrigin = "anonymous"; // or the drawing it goes into could not be used
-    img.src = url;
-    try { await img.decode(); } catch { return; }
+  async function cover(s, url, when) {
+    let img = null;
+    if (url) {
+      img = new Image();
+      img.crossOrigin = "anonymous"; // or the drawing it goes into could not be used
+      img.src = url;
+      try { await img.decode(); } catch { img = null; }
+    }
+    await when;
     if (picked !== s) return;
+    if (!img) return relabel();
     pickedArt = img;
     relabel();
     dress(coloursOf(img));
@@ -420,7 +426,13 @@ export function preview({ root, card, reduced }) {
     return previews.get(id);
   }
 
-  function stop(message = HINT) {
+  /* Printing the cassette afresh holds frames up while it goes to the graphics chip, so it waits for whatever is moving: the
+     note on its way in and the knock as it lands, or a button's pop. */
+  const LANDED_MS = 1000, POPPED_MS = 420;
+  const after = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  /** `next` is true when another song is about to take its place: the cassette is then printed once, for that one. */
+  function stop(message = HINT, next = false) {
     take++;
     if (source) { source.onended = null; source.stop(); source.disconnect(); source = null; }
     playing = false;
@@ -429,9 +441,10 @@ export function preview({ root, card, reduced }) {
     scene?.progress(0);
     scene?.now(null);
     if (picked) {
+      const was = picked;
       picked = pickedArt = null;
-      relabel();
-      dress(null);
+      const back = () => { if (!picked) { relabel(); dress(null); } };
+      if (!next) was.week ? after(POPPED_MS).then(back) : back();
     }
     root.classList.remove("playing", "loading");
     button.setAttribute("aria-pressed", "false");
@@ -444,14 +457,15 @@ export function preview({ root, card, reduced }) {
   /** Must be called from a tap or a key press, so that sound is allowed. */
   async function play(s = song) {
     if (!s.title) return stop("Nothing played yet");
-    if (source) stop(); // one song at a time
+    if (source) stop(HINT, true); // one song at a time
     const mine = ++take;
     picked = s === song ? null : s;
     revealed = true;
     scene?.now(picked && key(picked));
     pickedArt = null;
-    relabel();
-    dress(null);
+    // A song from "On repeat" is put on the tape once its note has landed there.
+    const landed = picked?.week ? after(reduced ? 0 : LANDED_MS) : null;
+    if (!landed) { relabel(); dress(null); }
     trouble = "";
     ask();
     ctx ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -466,7 +480,7 @@ export function preview({ root, card, reduced }) {
       if (mine !== take) return;
       if (!hit) return stop("Aw, no preview for this one");
       link.href = hit.page;
-      if (picked) cover(s, hit.cover);
+      if (picked) cover(s, hit.cover, landed);
       const data = await (await fetch(hit.url)).arrayBuffer();
       const buffer = await ctx.decodeAudioData(data);
       if (mine !== take) return;
@@ -573,6 +587,22 @@ export function preview({ root, card, reduced }) {
   stage.addEventListener("pointerleave", () => { scene?.lean(0, 0); scene?.point(-1); });
 
   return {
+    /** A song chosen elsewhere on the page. Call it straight from the tap, so that sound is allowed; the same one again stops it. */
+    choose: (s) => choose(s),
+    /** Sets up the sound ahead of the first tap: left until then, making it held the page up for a tenth of a second. */
+    warm() {
+      try { ctx ??= new (window.AudioContext || window.webkitAudioContext)(); } catch { /* made at the tap instead */ }
+    },
+    /** Its preview, looked up once and kept for the tap. */
+    lookup: (s) => lookup(s),
+    /** Told which chosen song is playing, or `null`. */
+    watch(fn) { watcher = fn; },
+    /** A thing has landed in the cassette: it takes the knock. */
+    catch() {
+      if (!reduced) box.animate?.([{ scale: "1" }, { scale: "1.12", offset: 0.4 }, { scale: "1" }], { duration: 340, easing: "ease-out" });
+    },
+    /** Where the cassette is, for something flying to it. */
+    place: () => (root.classList.contains("flat") ? button : stage).getBoundingClientRect(),
     /** The song now on the card. A change of song stops the preview of the last one. */
     track(t) {
       const next = { title: t.title ?? "", artist: t.artist ?? "" };

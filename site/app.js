@@ -1,6 +1,8 @@
 // Ode's website. The page wears the colours of the song on the live card: it reads the card's palette from
 // /api/theme and rewrites the Material role tokens; CSS fades every surface to the new colours.
 
+import { shareButton } from "./share.js";
+import { week } from "./week.js";
 import { calm } from "./calm.js";
 import { FAST_FOR, pollDelay } from "./pace.js";
 import { preview } from "./preview.js";
@@ -121,9 +123,12 @@ const MOOD_PACE = { calm: "70s", steady: "48s", lively: "34s", intense: "24s" };
 const MOOD_SPIN = { calm: "6s", steady: "4s", lively: "2.8s", intense: "2s" };
 const MOOD_BEAT = { calm: "1.4s", steady: "1s", lively: "0.75s", intense: "0.55s" };
 
-let player = null;
+let player = null, sharing = null;
 function describe(t) {
   player?.track(t);
+  // Only the owner's real song is offered for sharing, never the demo's.
+  sharing ??= shareButton($("share"));
+  sharing.song(state.owner && t.title ? { title: t.title, artist: t.artist ?? "" } : null);
   const playing = t.kind === "playing";
   $("live").classList.toggle("playing", playing && !!state.owner);
   const song = t.title ? `${t.title} · ${t.artist}` : "";
@@ -386,6 +391,8 @@ async function start() {
     state.owner = t.kind === "playing" || t.kind === "idle" ? t.user : null;
   } catch { state.owner = null; }
   try { await refresh(); } catch { /* the demo cards are already showing */ }
+  // The owner's page only: the demo has no week.
+  if (state.owner) week($("week"), player).catch(() => {});
   poll();
   // The liquid card is a flourish: it builds when the browser is idle, never in the way of the first paint. Where it
   // cannot run, the plain card gets its record at once; where it can, the record is never shown.
@@ -1304,6 +1311,11 @@ function calmWhileScrolling() {
     // The first screen and the ribbons are full of small loops: they rest while out of sight (see .away in styles.css).
     const watch = new IntersectionObserver((entries) => entries.forEach((e) => e.target.classList.toggle("away", !e.isIntersecting)), { rootMargin: "80px 0px" });
     document.querySelectorAll(".hero, .ribbons").forEach((el) => watch.observe(el));
+    // Of the three dozen discs on the ribbons, only those in view turn: turning them all cost a phone a fifth of its frames.
+    for (const band of document.querySelectorAll(".marquee")) {
+      const inView = new IntersectionObserver((entries) => entries.forEach((e) => e.target.classList.toggle("offstage", !e.isIntersecting)), { root: band, rootMargin: "0px 120px" });
+      band.querySelectorAll(".marquee-track span").forEach((s) => inView.observe(s));
+    }
   }
   const root = document.documentElement;
   const cards = matchMedia("(pointer: coarse)").matches ? stillCards() : null;
@@ -1508,21 +1520,24 @@ function generator() {
     update(true);
   });
 
-  // Copy: the icon turns into a check and the label cross-fades to "Copied", then both return.
+  // Copy: the button answers the tap at once (a check, "Copied", a pop), without waiting for the clipboard; if that then fails,
+  // it takes it back and says what to do.
   let reset = 0;
-  const label = (text) => {
-    const el = $("copy-label");
-    el.classList.add("swap");
-    setTimeout(() => { el.textContent = text; el.classList.remove("swap"); }, 150);
+  const show = (done) => {
+    $("copy").classList.toggle("done", done);
+    $("copy-label").textContent = done ? "Copied" : "Copy snippet";
   };
   $("copy").addEventListener("click", async () => {
     clearTimeout(reset);
+    $("copied").textContent = "";
+    show(true);
+    if (!reduced) $("copy").animate?.([{ scale: "0.93" }, { scale: "1.06", offset: 0.55 }, { scale: "1" }], { duration: 260, easing: "ease-out" });
+    reset = setTimeout(() => show(false), 2000);
     try {
       await navigator.clipboard.writeText(current);
-      $("copy").classList.add("done");
-      label("Copied");
-      reset = setTimeout(() => { $("copy").classList.remove("done"); label("Copy snippet"); }, 2000);
     } catch {
+      clearTimeout(reset);
+      show(false);
       $("copied").textContent = "Select the text and copy it";
       reset = setTimeout(() => ($("copied").textContent = ""), 2400);
     }

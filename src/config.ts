@@ -18,6 +18,8 @@ export interface Env {
   YOUTUBE_API_KEY?: string;
   /** The website's static files (site/), served by Cloudflare (wrangler.toml `assets`). */
   ASSETS?: Fetcher;
+  /** Optional per-caller request limit (wrangler.toml `ratelimits`, see src/serve/security.ts). */
+  LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** Optional presence objects, one per tracked user (see src/presence-do.ts). */
   PRESENCE?: DurableObjectNamespace;
   /**

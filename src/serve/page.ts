@@ -22,13 +22,15 @@ export function dressPage(html: string, t: ThemeOut): string {
   const card = escape(`/api/now?${new URLSearchParams({ user: t.user, corners: "clear", k: t.key })}`);
   const song = t.title ? escape(`${t.title} · ${t.artist ?? ""}`) : "";
   const playing = t.kind === "playing";
+  // Replacements are given as functions: as plain strings, a "$'" or "$&" in a song title would be read as a pattern and splice
+  // parts of the page into itself.
   return html
-    .replace('<html lang="en">', `<html lang="en"${playing ? ' class="playing-now"' : ""} data-owner="${escape(t.user)}" data-key="${escape(t.key)}">`)
-    .replace('<style id="palette"></style>', `<style id="palette">:root{${tokens(t.palette.light)}}@media (prefers-color-scheme:dark){:root{${tokens(t.palette.dark)}}}</style>`)
-    .replaceAll('src="/api/now?demo=playing&corners=clear"', `src="${card}"`)
-    .replace('<p class="live" id="live"', `<p class="live${playing ? " playing" : ""}" id="live"`)
-    .replace('id="live-label">Tuning in</span><span class="live-song" id="live-song"></span>', `id="live-label">${playing ? "Live" : "Last played"}</span><span class="live-song" id="live-song">${song}</span>`)
-    .replace('<span id="now-chip-text"></span>', `<span id="now-chip-text">${song}</span>`);
+    .replace('<html lang="en">', () => `<html lang="en"${playing ? ' class="playing-now"' : ""} data-owner="${escape(t.user)}" data-key="${escape(t.key)}">`)
+    .replace('<style id="palette"></style>', () => `<style id="palette">:root{${tokens(t.palette.light)}}@media (prefers-color-scheme:dark){:root{${tokens(t.palette.dark)}}}</style>`)
+    .replaceAll('src="/api/now?demo=playing&corners=clear"', () => `src="${card}"`)
+    .replace('<p class="live" id="live"', () => `<p class="live${playing ? " playing" : ""}" id="live"`)
+    .replace('id="live-label">Tuning in</span><span class="live-song" id="live-song"></span>', () => `id="live-label">${playing ? "Live" : "Last played"}</span><span class="live-song" id="live-song">${song}</span>`)
+    .replace('<span id="now-chip-text"></span>', () => `<span id="now-chip-text">${song}</span>`);
 }
 
 /** The website. The home page carries the owner's card and colours when they have one; everything else is static. */

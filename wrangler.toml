@@ -16,6 +16,13 @@ run_worker_first = ["/", "/index.html"]
 [triggers]
 crons = ["* * * * *"]
 
+# At most 600 requests a minute from one address: far more than any visitor or GitHub needs for one profile, and a stop to a
+# single machine hammering the Worker.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 600, period = 60 }
+
 # Persistent memory (covers, stuck-playing guard). The Cache API does nothing on workers.dev, KV does.
 # `wrangler deploy` creates the namespace for you; no id needed.
 [[kv_namespaces]]

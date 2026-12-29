@@ -125,6 +125,34 @@ export async function fetchRecentTracks(user: string, count: number, fetcher: ty
   }
 }
 
+export interface Listen {
+  title: string;
+  artist: string;
+  /** Unix seconds. */
+  at: number;
+}
+
+/**
+ * One page of a user's listens with their names, newest first, ending just under `before` (see fetchListenTimes). `count` and
+ * `oldest` are of the whole page, for walking further back. Null when it could not be read.
+ */
+export async function fetchListens(user: string, before: number | null, fetcher: typeof fetch = fetch): Promise<{ listens: Listen[]; count: number; oldest: number | null } | null> {
+  const url = `${API}/${encodeURIComponent(user)}/listens?count=${PAGE_SIZE}${before === null ? "" : `&max_ts=${before}`}`;
+  try {
+    const got = await read(url, fetcher);
+    const raw = got.ok ? listensOf(got.json) : null;
+    if (!raw) return null;
+    const oldest = Number(raw[raw.length - 1]?.listened_at);
+    return {
+      listens: raw.filter(named).map((l) => ({ title: l.track_metadata.track_name.trim(), artist: l.track_metadata.artist_name.trim(), at: Number(l.listened_at) })),
+      count: raw.length,
+      oldest: Number.isFinite(oldest) && oldest > 0 && oldest < (before ?? Infinity) ? oldest : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchNowPlaying(user: string, fetcher: typeof fetch = fetch): Promise<SourceResult> {
   const base = `${API}/${encodeURIComponent(user)}`;
   try {

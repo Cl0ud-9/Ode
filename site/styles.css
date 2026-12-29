@@ -155,6 +155,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .scrolling .glow { animation-play-state: paused; }
 /* So do the ribbons' records: three dozen of them turning cost frames, and on a moving band the turn is not seen. */
 .scrolling .marquee-track span::after { animation-play-state: paused; }
+.marquee-track span.offstage::after { animation: none; }
 /* The small loops too: while the page is moving, nobody sees them stop. */
 .scrolling .float, .scrolling .eq i, .scrolling .player-play { animation-play-state: paused; }
 /* The still copy of a card that stands in for it during a swipe (app.js stillCards). */
@@ -314,6 +315,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .live-label { font-weight: 600; color: var(--md-on-surface); flex: none; }
 .live-song { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-song:not(:empty)::before { content: "· "; }
+/* Share this song (share.js): a small pill at the end of the line, which gives the song's name the room it can spare. */
+.live-song { min-width: 0; }
 h1 { margin: 0 0 24px; font-size: clamp(2.75rem, min(4.9vw, 10.5svh), 5.25rem); line-height: 0.98; font-weight: 760; font-variation-settings: "wdth" 116, "opsz" 144, "ROND" 20; letter-spacing: -0.045em; text-wrap: balance; }
 h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "wdth" 132, "opsz" 144, "ROND" 60; transition: color 300ms var(--ease); }
 .sub { margin: 0 0 32px; max-width: 30ch; font-size: clamp(1.15rem, 1.5vw, 1.35rem); line-height: 1.5; color: var(--md-on-variant); font-variation-settings: "opsz" 24; text-wrap: pretty; }
@@ -727,13 +730,11 @@ pre.snippet { margin: 16px 0 0; padding: 18px 20px; border-radius: var(--shape-l
 /* "Copy snippet" and "Copied" share one width, so the button never jumps when its label changes. */
 #copy { min-width: 180px; }
 .btn .icons { position: relative; width: 18px; height: 18px; flex: none; }
-.btn .icons svg { position: absolute; inset: 0; transition: transform 450ms var(--spring), opacity 150ms var(--ease); }
+.btn .icons svg { position: absolute; inset: 0; transition: transform 220ms var(--spring-fast), opacity 80ms var(--ease); }
 .btn .icons .done-icon { transform: scale(0.3); opacity: 0; }
 .btn.done .icons .copy-icon { transform: scale(0.3); opacity: 0; }
 .btn.done .icons .done-icon { transform: none; opacity: 1; }
 .btn.done { background-color: var(--md-primary-container); color: var(--md-on-primary-container); }
-.btn-label { transition: opacity 150ms var(--ease); }
-.btn-label.swap { opacity: 0; }
 .toast { font-size: 14px; color: var(--md-on-variant); }
 
 /* Questions: hairline list, no boxes. */
@@ -873,6 +874,7 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
 .btn.small { font-size: 1.0625rem; }
 /* The main buttons keep their Material pill, inked and lifted off the page. */
 .btn.filled, .btn.tonal { border: 2.5px solid var(--ink-line); box-shadow: 4px 4px 0 var(--md-primary-container), -2px -2px 0 color-mix(in srgb, var(--misprint-cool) 70%, transparent); transition: var(--colour), scale 280ms var(--spring-fast), box-shadow 160ms var(--ease); }
+#copy { transition: background-color 90ms var(--ease), color 90ms var(--ease), scale 180ms var(--spring-fast), box-shadow 120ms var(--ease); }
 .btn.filled:hover, .btn.tonal:hover { box-shadow: 6px 6px 0 var(--md-primary-container), -3px -3px 0 var(--misprint-cool); }
 
 /* The cassette's speech: inked, dotted like newsprint toward the foot, printed a little off register. */
@@ -880,14 +882,15 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
   text-shadow: 1px 0 0 rgb(255 47 179 / 0.45), -1px 0 0 rgb(20 200 255 / 0.55); box-shadow: 4px 5px 0 var(--md-primary), -2px -2px 0 var(--misprint-cool); }
 .say::before { background-image: none; }
 .player-play { box-shadow: 4px 5px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool), 0 8px 22px var(--card-shadow); }
-/* Reached for, it jumps, drawn "on twos" like a held animation frame. */
+/* Reached for, it swells, drawn "on twos" like a held animation frame. It only grows from its middle: a bubble that moves on hover
+   slips out from under a pointer at its edge, comes back, and shakes. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .dock .say:hover { animation: jolt 360ms steps(3, jump-none); box-shadow: 6px 7px 0 var(--md-primary), -4px -3px 0 var(--misprint-cool); }
   /* The Apple Music bubble keeps its pop-in listed under the jolt: dropped from the list, it would be run again, from
      nothing, as the pointer left. */
   .dock .player-link:hover { animation: said 420ms var(--spring) both, jolt 360ms steps(3, jump-none); }
 }
-@keyframes jolt { 0% { translate: 0 0; } 35% { translate: -2px -3px; } 70% { translate: 2px -1px; } 100% { translate: 0 0; } }
+@keyframes jolt { 0% { scale: 1; } 35% { scale: 1.13; } 70% { scale: 1.04; } 100% { scale: 1.07; } }
 
 /* Beside the large cassette the bubbles are scattered, as if it blurted them one after another. */
 .dock.lead .player-bar { gap: 40px; }
@@ -903,6 +906,73 @@ h1 em, h2 em, h2 .accent { font-style: normal; font-size: 1.12em; line-height: 0
   .dock.lead .say { font-size: 0.875rem; padding: 7px 11px 6px; margin: 0; }
   .dock.lead .player-flip { margin-left: 14px; }
   .dock.lead.playing .player-flip { display: none; }
+}
+
+/* "Share" is one of the cassette's speech bubbles, small, its tail pointing back at the song it offers. */
+.say.live-share { display: inline-flex; align-items: center; gap: 5px; margin: -8px 4px -8px 6px; padding: 6px 11px 5px; font-size: 0.9375rem; line-height: 1; rotate: -3deg; }
+.say.live-share[hidden] { display: none; }
+.say.live-share::before { left: -8px; top: 50%; margin-top: -6px; rotate: -45deg; }
+.live-share svg { width: 13px; height: 13px; fill: currentColor; translate: 0 -1px; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .say.live-share:hover { animation: jolt 360ms steps(3, jump-none); } }
+/* The tap sets off a ring of short inked strokes, as when something is sensed (share.js). */
+.live-share .zap { position: absolute; left: 50%; top: 50%; width: 3px; height: 11px; margin: -5px 0 0 -1px; border-radius: 3px; background: var(--md-primary); pointer-events: none; }
+.live-share .zap:nth-of-type(even) { background: var(--misprint-warm); }
+
+/* ---------- This week ---------- */
+#week[hidden] { display: none; }
+#week { padding-top: clamp(48px, 8vh, 96px); }
+@supports (content-visibility: auto) { #week { --ih: 800px; } @media (min-width: 901px) { #week { --ih: 560px; } } }
+.week { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 48px; }
+.week .head { margin: 0; }
+.week-stage { position: relative; padding: 54px 0 74px; }
+.week-songs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; list-style: none; margin: 0; padding: 0; }
+/* Pasted down by hand: each panel sits at its own angle and height. */
+.week-songs li { min-width: 0; rotate: -2.5deg; }
+.week-songs li:nth-child(2) { rotate: 2deg; translate: 0 18px; }
+.week-songs li:nth-child(3) { rotate: -1deg; translate: 0 -8px; }
+.week-art { position: relative; aspect-ratio: 1; margin-bottom: 14px; display: grid; place-items: center; border: 2.5px solid var(--ink-line); border-radius: var(--shape-l); background: var(--md-primary-container); box-shadow: 5px 5px 0 var(--md-primary), -2px -2px 0 var(--misprint-cool); transition: translate 280ms var(--spring-fast), rotate 280ms var(--spring-fast); }
+.week-songs li:hover .week-art { translate: 0 -5px; rotate: -2deg; }
+.week-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: calc(var(--shape-l) - 2.5px); }
+.week-note { font-size: 2.5rem; color: var(--md-on-primary-container); }
+.week-rank { position: absolute; z-index: 1; top: -12px; left: -10px; width: 38px; height: 38px; display: grid; place-items: center; padding-top: 2px; border: 2.5px solid var(--ink-line); border-radius: 50%; background: var(--md-primary); color: var(--md-on-primary); font: 400 1.25rem/1 var(--comic); rotate: -8deg; }
+.week-songs p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.week-title { font-size: 16px; font-weight: 650; }
+.week-by { font-size: 14px; color: var(--md-on-variant); }
+/* The panels are buttons: a tap plays the song in the cassette. */
+button.week-art { width: 100%; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+button.week-art:disabled { cursor: default; }
+.week-go { position: absolute; z-index: 1; right: -8px; bottom: -8px; width: 40px; height: 40px; display: none; border: 2.5px solid var(--ink-line); border-radius: 50%; background: #fff3df; box-shadow: 2px 3px 0 var(--md-primary); transition: scale 280ms var(--spring-fast); }
+.week-go::after { content: ""; position: absolute; left: 13px; top: 10px; border: 8px solid transparent; border-left: 12px solid #160a10; border-right: 0; }
+.playable .week-go { display: block; }
+.playable:hover .week-go { scale: 1.14; }
+[aria-pressed="true"] .week-go { background: var(--md-primary); }
+[aria-pressed="true"] .week-go::after { left: 11px; top: 11px; width: 13px; height: 13px; border: 0; background: var(--md-on-primary); border-radius: 2px; }
+/* The note on its way to the cassette. */
+.week-flying { position: fixed; z-index: 210; width: 52px; height: 52px; margin: -26px 0 0 -26px; display: grid; place-items: center; border: 2.5px solid var(--ink-line); border-radius: 50%; background: var(--md-primary); color: var(--md-on-primary); font-size: 1.75rem; box-shadow: 3px 4px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool); pointer-events: none; }
+/* The same speech bubbles as the cassette's (.say), scattered about the panels, each with its tail towards one of them. */
+.say.shout { position: absolute; z-index: 2; cursor: default; rotate: calc(var(--lean, 0deg) + var(--tilt, 0deg)); }
+.say.shout[hidden] { display: none; }
+.week-loop { top: 0; left: 8%; --lean: -3deg; }
+.say.week-again { top: 0; right: -6px; margin-top: -4px; --lean: 3deg; background-color: var(--md-primary); color: var(--md-on-primary); box-shadow: 4px 5px 0 var(--ink-line), -2px -2px 0 var(--misprint-cool); }
+.week-streak { bottom: 0; left: 24%; --lean: -2deg; }
+.week-loop::before, .week-again::before { top: auto; bottom: -8px; rotate: 225deg; }
+.week-loop::before { left: 20px; }
+.week-again::before { left: auto; right: 22px; }
+.week-streak::before { left: auto; right: 26px; }
+.week-loop.hop { animation: nudge 650ms var(--ease) 2; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .say.shout:hover { scale: 1.07; animation: jolt 360ms steps(3, jump-none); } }
+@media (max-width: 900px) { .week { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+@media (max-width: 760px) {
+  .week-songs { gap: 14px; }
+  .week-title { font-size: 14px; }
+  .week-by { font-size: 12px; }
+  .week-rank { width: 32px; height: 32px; font-size: 1.0625rem; }
+  .say.shout { font-size: 0.875rem; padding: 7px 11px 6px; }
+  .week-go { width: 32px; height: 32px; right: -6px; bottom: -6px; }
+  .week-go::after { left: 10px; top: 7px; border-width: 7px 0 7px 10px; }
+  [aria-pressed="true"] .week-go::after { left: 9px; top: 9px; width: 9px; height: 9px; }
+  .week-loop { left: 4px; }
+  .week-again { right: 0; }
 }
 
 /* The liquid card draws a little past its card: on a narrow window that must not make the page scroll sideways. */
