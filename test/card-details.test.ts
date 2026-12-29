@@ -178,7 +178,11 @@ describe("the website", () => {
     expect(refresh).toContain("const mine = ++refreshSeq, styled = fade;");
     expect(refresh.match(/if \(mine < shownSeq\) return;/g)?.length).toBe(2);
     expect(refresh).toContain("shownSeq = mine;");
-    expect(refresh).toContain("const cards = mine !== refreshSeq ? [] : [");
+    // A tapped style that has been overtaken still shows its card, but only one that is on screen.
+    expect(refresh).toContain("(mine === refreshSeq || (styled && onScreen(id)))");
+    expect(refresh).toContain("if (mine !== refreshSeq) return;");
+    // The swap waits for the leaving animation through one promise taken at the start: asked for again after a cancel, it never settles.
+    expect(app).toContain("const gone = out?.finished.catch(() => {});");
     expect(refresh).toContain("refreshing--;");
   });
 

@@ -372,7 +372,10 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 .liquid-on .hero-art .tilt { cursor: grab; }
 .float { animation: float 7s ease-in-out infinite; }
 @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
-.card-img { width: 100%; height: auto; aspect-ratio: auto 480 / 150; border-radius: 28px; transition: opacity 220ms var(--ease); }
+/* A card rounds its own corners (each theme by its own amount, in proportion to its size). No rounding is added here: a
+   fixed one cut a small or a squarer card rounder at rest than the particle card drawn from it, and the corners changed
+   shape as one gave way to the other. */
+.card-img { width: 100%; height: auto; aspect-ratio: auto 480 / 150; transition: opacity 220ms var(--ease); }
 .tilt { position: relative; display: block; width: 100%; border-radius: 28px; transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 800ms var(--spring); }
 .tilt.tilting { transition: transform 120ms linear; }
 .tilt::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 300ms var(--ease); background: radial-gradient(360px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, #fff 18%, transparent), transparent 60%); mix-blend-mode: soft-light; }
@@ -386,6 +389,8 @@ h1 em { font-style: normal; color: var(--md-primary); font-variation-settings: "
 /* Beside the headline the card is drawn a little past its column (the shapes behind keep their size). */
 @media (min-width: 961px) { .hero-art .tilt { width: min(560px, 115%); } }
 .hero-art .tilt::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 28px; box-shadow: 0 30px 60px var(--card-shadow); pointer-events: none; transition: opacity 900ms cubic-bezier(0.4, 0, 0.2, 1); }
+/* The top card's shadow follows its corners: 48 of the 800 by 250 it is drawn in. */
+.hero-art .tilt, .hero-art .tilt::before { border-radius: 6% / 19.2%; }
 .liquid-live .hero-art .tilt::before { opacity: 0; transition-duration: 400ms; }
 .liquid-live.liquid-back .hero-art .tilt::before { opacity: 1; transition-duration: 900ms; }
 @supports (animation-timeline: view()) {

@@ -981,19 +981,22 @@ export function cassetteScene(host, { reduced }) {
 
   // Rebuilding the drawing surface costs a frame or more. Docking and leaving the dock change only its size, not its
   // shape, so the old one is stretched until things have settled.
-  let shape = 0, later = 0;
+  let shape = 0, later = 0, drawnWide = 0;
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     clearTimeout(later);
     // Nor in the middle of a scroll: it waits for the page to be still.
-    if (shape && Math.abs(w / h - shape) < 0.01) later = setTimeout(() => calm(250).then(rebuild), 260);
+    // Not when it is brought up large, though: stretched that far it is plainly blurred, and it was asked for by a press.
+    const stretched = w > drawnWide * 1.15 && !!host.closest(".dock.big");
+    if (!stretched && shape && Math.abs(w / h - shape) < 0.01) later = setTimeout(() => calm(250).then(rebuild), 260);
     else rebuild();
   };
   const rebuild = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
     shape = w / h;
+    drawnWide = w;
     // Drawn somewhat finer than the screen shows it, so the lettering stays sharp, within what a modest
     // graphics chip can keep up with.
     // A large one has pixels enough of its own: it is held to about two and a half million, never below the screen's.
@@ -1010,7 +1013,11 @@ export function cassetteScene(host, { reduced }) {
   // that no single frame carries the whole job. The shaders are then built (off the main thread where the browser can),
   // and only after that is anything drawn.
   const jobs = new Set();
-  let due = 0, compiled = false, started = false, ready;
+  // A sheet printed anew is sent to the graphics chip again, which holds a frame up. After a change of colour or song
+  // they go one at a time with a few frames between, so that the page's own change stays smooth.
+  const GAP_MS = 70, RECOLOUR_MS = 150, TAPPING_MS = 500;
+  let recoloured = -1e9;
+  let due = 0, reprint = 0, compiled = false, started = false, ready;
   const whenReady = new Promise((done) => (ready = done));
   /** One draw with everything showing: side B, the shapes, the words and notes are all sent to the graphics chip now. */
   function warm() {
@@ -1026,6 +1033,7 @@ export function cassetteScene(host, { reduced }) {
     for (const job of which) jobs.add(job);
     due ||= requestAnimationFrame(work);
   }
+  const later_on = () => setTimeout(() => { due = requestAnimationFrame(work); }, GAP_MS);
   const repaint = () => queue(...everything());
   function work() {
     due = 0;
@@ -1034,7 +1042,8 @@ export function cassetteScene(host, { reduced }) {
       jobs.delete(job);
       job();
     }
-    if (jobs.size) due = requestAnimationFrame(work);
+    // At first, with nothing on screen to disturb, one a frame.
+    if (jobs.size) due = compiled ? later_on() : requestAnimationFrame(work);
     else if (!started) start();
     else if (!visible && compiled) renderer.render(scene, camera);
     wake();
@@ -1087,7 +1096,11 @@ export function cassetteScene(host, { reduced }) {
       shapeB.color.set(warm).lerp(new T.Color(primary), 0.35);
       rim.color.set(primary);
       mark();
-      repaint();
+      // Tapping through colour styles prints only the one it stops at.
+      clearTimeout(reprint);
+      const now = performance.now(), tapping = now - recoloured < 1500;
+      recoloured = now;
+      reprint = setTimeout(repaint, !compiled ? 0 : tapping ? TAPPING_MS : RECOLOUR_MS);
     },
     label(img, name, by, from = "A") {
       if (img === art && name === title && by === artist && from === printed) return;

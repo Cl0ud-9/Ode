@@ -64,29 +64,45 @@ const preload = (src) => new Promise((done) => { const img = new Image(); img.on
     loads, and only then does the new one arrive, springing in from a soft blur. Nothing overlaps, so there is never a
     double image, and the panel around it does not move. Asking again mid-swap just changes what arrives. */
 const swaps = new WeakMap();
+/** Tapping through colour styles: each card springs in as it comes, with nothing leaving first. A leaving started over at
+    every tap held frames up and kept the card faded out until the tapping stopped. */
+function hurry(img) {
+  const st = swaps.get(img) ?? {};
+  swaps.set(img, st);
+  st.quick = true;
+  st.out?.cancel();
+}
 const AWAY = [{ opacity: 1, transform: "none", filter: "blur(0px)" }, { opacity: 0, transform: "scale(0.95)", filter: "blur(6px)" }];
+const ARRIVE = [...AWAY].reverse(), SPRING = { duration: 420, easing: "cubic-bezier(0.34, 1.3, 0.64, 1)" };
 function swapCard(img, src) {
   const st = swaps.get(img) ?? {};
   swaps.set(img, st);
   st.want = src;
   if (st.busy) return st.busy;
-  if (img.getAttribute("src") === src) return Promise.resolve();
+  if (img.getAttribute("src") === src) { st.quick = false; return Promise.resolve(); }
   st.busy = (async () => {
     let out = null;
     const motion = () => !reduced && img.isConnected && !!img.naturalWidth && !(img.id === "hero-card" && document.documentElement.classList.contains("liquid-on"));
-    if (motion()) out = img.animate(AWAY, { duration: 170, easing: "cubic-bezier(0.3, 0, 0.8, 0.15)", fill: "forwards" });
+    if (!st.quick && motion()) out = st.out = img.animate(AWAY, { duration: 170, easing: "cubic-bezier(0.3, 0, 0.8, 0.15)", fill: "forwards" });
+    // Taken once: after a cancel (hurry) the animation hands out a new promise that never settles, and the swap would hang on it.
+    const gone = out?.finished.catch(() => {});
     while (img.getAttribute("src") !== st.want) {
       const next = st.want;
-      await Promise.all([preload(next), out?.finished.catch(() => {})]);
-      if (next !== st.want) continue; // a newer card was asked for while this one loaded
+      await Promise.all([preload(next), gone]);
+      if (next !== st.want && !st.quick) continue; // a newer card was asked for while this one loaded (tapping shows each)
       img.src = next;
       await img.decode().catch(() => {});
+      if (st.quick && motion()) {
+        st.in?.cancel();
+        st.in = img.animate(ARRIVE, SPRING);
+      }
     }
     if (out) {
-      img.animate([...AWAY].reverse(), { duration: 420, easing: "cubic-bezier(0.34, 1.3, 0.64, 1)" });
+      if (!st.quick) img.animate(ARRIVE, SPRING);
       out.cancel();
     }
-    st.busy = null;
+    st.out = st.busy = null;
+    st.quick = false;
   })();
   return st.busy;
 }
@@ -178,11 +194,13 @@ let refreshed = false;
 /** A state that changes back within this long was the music service's playing flag flickering, not a song starting or ending. */
 const FLICKER_MS = 15_000;
 /** Changes are shown in the order they were asked for, each as soon as it arrives (tapping through colour styles shows every one),
-    and an answer older than what is already on screen is dropped, so a slow one can never land on top of a newer one. Only the
-    newest change swaps the cards: the others would only be overtaken. */
+    and an answer older than what is already on screen is dropped, so a slow one can never land on top of a newer one. A change
+    that has been overtaken swaps only the cards on screen, and only if it was a style the visitor tapped. */
+let liquidLater = 0;
 let refreshSeq = 0, shownSeq = 0, refreshing = 0, lastFadeAt = -1e9, styleNear = false;
 async function refresh({ fade = false } = {}) {
   const mine = ++refreshSeq, styled = fade;
+  const style = state.style; // the one this change is for: more taps may land before its colours do
   // A colour style chosen while another change is still going, or just after one, applies at once: the fade of the one before is
   // cut short, and this change is not faded either (a second 0.7 s fade queued behind the first made quick taps skip colours).
   const rapid = fade && (refreshing > 0 || performance.now() - lastFadeAt < 1500);
@@ -216,7 +234,9 @@ async function refresh({ fade = false } = {}) {
     // plus a cache key is not worth fetching again (it would also be the page's biggest image, requested twice).
     const settled = !refreshed && !state.owner;
     refreshed = true;
-    const cards = mine !== refreshSeq ? [] : [["hero-card", heroUrl()], ["look-card", lookUrl()]].filter(([id, url]) => !(settled && $(id).getAttribute("src") === url.replace(/&k=[^&]*$/, "")));
+    const onScreen = (id) => { const r = $(id).getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
+    const cards = [["hero-card", heroUrl(style)], ["look-card", lookUrl(style)]].filter(([id, url]) =>
+      (mine === refreshSeq || (styled && onScreen(id))) && !(settled && $(id).getAttribute("src") === url.replace(/&k=[^&]*$/, "")));
     const loaded = await Promise.all([...cards.map(([id, url]) => (ahead?.cards[id] ?? Promise.resolve(null)).then((ready) => ready ?? preload(url))), leaving]);
     cards.forEach((card, i) => { card[1] = loaded[i]; });
     if (mine < shownSeq) return;
@@ -234,9 +254,16 @@ async function refresh({ fade = false } = {}) {
     const fading = fade ? crossfade(() => { paint(theme.palette); describe(theme); }) : null;
     if (fading) await fading.applied;
     else { paint(theme.palette); describe(theme); }
+    if (rapid) for (const [id] of cards) hurry($(id));
     await Promise.all([fading?.finished, ...cards.map(([id, url]) => swapCard($(id), url))]);
-    await syncLiquid();
-    liquid?.restore(); // does nothing once a new card has been built; if there was none, the old card comes back
+    if (mine !== refreshSeq) return; // the newer change finishes the rest
+    // Tapping through styles further down the page: the particle card, out of sight, is built once the tapping stops.
+    clearTimeout(liquidLater);
+    if (rapid && $("hero-card").getBoundingClientRect().bottom < 0) liquidLater = setTimeout(() => syncLiquid().then(() => liquid?.restore()), 900);
+    else {
+      await syncLiquid();
+      liquid?.restore(); // does nothing once a new card has been built; if there was none, the old card comes back
+    }
     // A new song (or the visitor's own choice) leaves the styles fetched for the last one behind: fetch them again, once things are calm.
     sweepBlobs();
     if (styleNear) setTimeout(warmStyles, 1500);

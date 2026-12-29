@@ -137,16 +137,19 @@ export function preview({ root, card, reduced }) {
   }
 
   /** The cover follows the card: the card's SVG carries it inside. */
-  let labelled = "";
+  let labelled = "", sleeve = null;
   async function recover() {
     const src = card.getAttribute("src");
     if (!src || src === labelled) return;
     labelled = src;
     try {
       const data = (await (await fetch(src)).text()).match(/<image[^>]+href="(data:image\/(?:jpeg|png|webp);base64,[^"]+)"/)?.[1];
+      // A new colour style draws the card again round the same cover: the tape's print of it stands.
+      if (data === sleeve) return;
       let img = null;
       if (data) { img = new Image(); img.src = data; await img.decode(); }
       if (labelled !== src) return;
+      sleeve = data;
       art = img;
       relabel();
     } catch { labelled = ""; }
