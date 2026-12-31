@@ -22,7 +22,13 @@ jobs:
       - run: npm test
       - run: npx wrangler deploy --dry-run --outdir dist
   website:
+    # The browser tests draw 3D without a graphics chip, which is slow work: they are shared out between four machines
+    # rather than given more workers on one, where they would only get in each other's way.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # one failing share must not hide what the others find
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,9 +37,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
