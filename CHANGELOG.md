@@ -8,8 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 
 ## [Unreleased]
 
+### Fixed
+
+- The website asks for less: a new song's card is fetched once instead of three times, side B no longer has a request of its own, and the cassette and share button share one Apple Music search.
+- A new song is no longer held back by the card's break-apart effect on a slow device (11 seconds was measured in testing).
+- A song with no preview gets a shake of the cassette with its message, and a browser without sound says so instead of raising an error.
+
 ### Added
 
+- Browser tests of the website (`npm run test:e2e`), run in CI.
 - **A recent plays strip**: `recent=2` to `4` draws the covers of the songs played just before the current one, small and rounded, beside the pill
   on the expressive card. The presence object looks them up in the background (the covers are mostly remembered already), keeping only songs
   that have a cover, and the snippet generator has a "Recent songs strip" choice. ListenBrainz and tracked users only.

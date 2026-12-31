@@ -676,7 +676,12 @@ export class LiquidEngine {
     this.dissolveAt = performance.now();
     this.liveFrozen = true; // the card on the page is about to change; the particles keep the colours they have
     this.wake();
-    return new Promise((done) => { this.onDissolved = done; });
+    // It advances frame by frame, and the new song waits for it. Where frames are slow (a weak phone) or stop altogether
+    // (scrolled away), it is not waited for beyond twice its length: ten seconds and more was measured without this.
+    return new Promise((done) => {
+      const late = setTimeout(() => { const gone = this.onDissolved; this.onDissolved = null; gone?.(); }, ms * 2);
+      this.onDissolved = () => { clearTimeout(late); done(); };
+    });
   }
 
   /** Whether a dissolve or an assembly would be seen: built, on screen, and motion is welcome. */

@@ -90,7 +90,11 @@ Images are shrunk to a 240px JPEG (the cover is drawn about 110 CSS px wide) and
 | File | What it does |
 |---|---|
 | `index.html`, `styles.css` | The page. Material 3 Expressive, with every colour a role token that `app.js` rewrites from the song's palette. |
-| `app.js` | Colour, the live card, polling, the switches and menus, and the small interactions. |
+| `app.js` | The entry: colour, the live card and polling, and wiring the rest up. |
+| `ui/` | The interface around that, one concern to a file: `context.js` (what they all share), `bar.js`, `indicators.js`, `generator.js`, `scrolling.js`, `text.js`, `morph.js`, `pointer.js`. |
+| `preview.js`, `cassette.js`, `trail.js` | The cassette player: its behaviour, its 3D model, and the glow it leaves. |
+| `week.js`, `share.js` | "On repeat", and the share button. |
+| `apple.js` | Apple Music lookups, one cache for the cassette and the share button. |
 | `liquid.js` | The hero card turns to liquid near the pointer: a WebGL2 particle engine ported from "Sculpture Hero" by Guglielmo Giannattasio (21st.dev). It is built quietly a few seconds after the page has loaded (on phones the build takes about a second, which a first tap must not wait for), and nothing changes on screen until someone first hovers the card or touches on or near it; then the card stops where it is, with no jump, and takes over. A touch that comes before the build is done is played back once it is, so the first tap always disperses the card. When it settles, the real card is put back underneath the canvas first and the canvas fades away over it afterwards, so the card never dips. It is never built under reduced motion or data saver, and never without WebGL2 (the plain card stays). |
 | `halftone.js` | The footer's "Ode" printed in halftone dots that part around the pointer, ported from "Halftone Wordmark Footer" (21st.dev). Every dot is one instance of a single WebGL2 draw, so a frame costs the same whether ten dots are moving or all of them, and the print grain is worked out per pixel on the GPU; only the dots in motion are re-uploaded. Without WebGL2 it falls back to a 2D canvas that paints the word once into a still layer and repaints only the rectangle around the moving dots; if the GPU takes its context away, the plain wordmark stands in until it is back. A click sends a ring that travels a bounded distance, so only a few thousand of its ten thousand dots ever move at once. It is built in small slices between frames, starting when the visitor first scrolls, so it is finished long before the footer is reached. |
 | `fonts/` | Google Sans Flex (trimmed to Latin and to the axis ranges the page uses) and Google Sans Code, under the SIL OFL. Served from here so no third-party stylesheet blocks the first paint; until they arrive, text is set in a local face scaled to the same widths so nothing reflows. |
@@ -101,6 +105,19 @@ Rules the page keeps:
 - **One card on screen at a time.** Switching a card fades the old one out, then the new one springs in; the panel around it never changes size, so nothing jumps and there is never a double image.
 - **Optional things cost nothing until used.** The liquid card, the footer word and the glass lens (desktop only) are built late or on demand, and the page is fully usable without any of them.
 - **Reduced motion and data saver are honoured**, and the controls are real buttons, lists and fields with keyboard support (the dropdowns follow the listbox pattern).
+
+### What the page asks for
+
+One `/api/theme` and one of each card per change of song, `/api/week` once, and a `HEAD /api/key` every 4 seconds while the page is in use (10 after two idle minutes, 30 after ten, none while hidden). Side B of the tape comes with `/api/theme`. A card is fetched once and that copy is shown, and read again by the cassette for its cover. `e2e/requests.spec.ts` holds the page to this.
+
+## Tests
+
+| Where | What | Run |
+|---|---|---|
+| `test/` | The Worker, the card and the pure parts of the site, under Vitest. | `npm test` |
+| `e2e/` | The website in real browsers (a laptop, an Android phone, an iPhone on Safari's engine) against a stand-in backend (`e2e/server.mjs`) that sends the real security headers. Nothing reaches the internet, and any error the page raises fails the test. | `npm run test:e2e` |
+
+Safari's engine as built for Windows and Linux has no Web Audio, so the tests that need sound are skipped there; try sound on a real iPhone. Frame rates are not tested: they depend on the machine.
 
 ## Caching and freshness
 

@@ -23,7 +23,8 @@ Requirements: Node 22 or newer.
 git clone https://github.com/<your-account>/ode.git
 cd ode
 npm install
-npm run check      # typecheck + tests
+npx playwright install chromium webkit   # once, for the browser tests
+npm run check      # typecheck + unit tests + browser tests
 npm run preview    # renders every theme and state to ./preview
 npm run covers -- --track "Artist | Title | Album"   # which source finds a song's cover
 ```
@@ -34,6 +35,7 @@ To run against real data, set `LISTEN_USER` in `wrangler.toml` to a ListenBrainz
 ## What a pull request needs
 
 - `npm run check` passes.
+- A change to the website's behaviour or layout comes with a test in `e2e/`; a new request from the page is added to `e2e/requests.spec.ts` on purpose, not by accident.
 - Visual changes include before and after images from `npm run preview`, in light and dark.
 - New themes render every state (`playing`, `idle`, `noart`, `empty`, `error`) and keep text readable. The render
   tests cover this automatically once the theme is registered.

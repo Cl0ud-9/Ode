@@ -1,7 +1,7 @@
 // "Share" beside the line that names the song: a phone opens its own share sheet, anything else copies the link. The link is
 // the song's Apple Music page, or a search for it there when Apple's catalogue has no exact match.
 
-import { findPreview } from "./preview.js";
+import { findPreview } from "./apple.js";
 
 const APPLE = /^https:\/\/([a-z0-9-]+\.)*apple\.com\//i;
 const search = (s) => `https://music.apple.com/search?term=${encodeURIComponent(`${s.artist} ${s.title}`)}`;

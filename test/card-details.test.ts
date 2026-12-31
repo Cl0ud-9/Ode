@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cardKey, dataForTrack, renderCard } from "../src/card.ts";
 import { demoCard } from "../src/demo.ts";
@@ -82,9 +82,12 @@ describe("the card key the website polls", () => {
   });
 });
 
+/** The page's own script: app.js and the parts of it that live in ui/, read as one. */
+const pageScript = () => ["app.js", ...readdirSync("site/ui").map((f) => `ui/${f}`)].map((f) => readFileSync(`site/${f}`, "utf8")).join("\n");
+
 describe("the website", () => {
   const html = readFileSync("site/index.html", "utf8");
-  const app = readFileSync("site/app.js", "utf8");
+  const app = pageScript();
 
   it("follows the live card: polls its key with HEAD requests while the tab is visible", () => {
     expect(app).toContain('method: "HEAD"');
@@ -191,7 +194,9 @@ describe("the website", () => {
     // Even a tap made while another change runs (no fade for it) uses what was fetched ahead.
     expect(refresh).toContain("ahead = styled ? styleAhead() : null;");
     expect(refresh).toContain("const theme = await (ahead?.theme ?? fetchTheme());");
-    expect(refresh).toContain("(ahead?.cards[id] ?? Promise.resolve(null)).then((ready) => ready ?? preload(url))");
+    expect(refresh).toContain("(ahead?.cards[id] ?? Promise.resolve(null)).then((ready) => ready ?? once(url))");
+    // What was not fetched ahead is fetched once, however many places show it.
+    expect(refresh).toContain("asked.set(url, loadCard(url, fresh))");
     // Its entry is held while the change runs, so tidying up the kept cards cannot let go of one about to be shown.
     expect(refresh).toContain("holding.add(ahead);");
     expect(refresh).toContain("holding.delete(ahead);");
@@ -310,9 +315,10 @@ describe("the website", () => {
     const { join } = await import("node:path");
     const dir = mkdtempSync(join(tmpdir(), "ode-parse-"));
     try {
-      for (const f of ["app.js", "liquid.js", "halftone.js", "pace.js"]) {
-        copyFileSync(join("site", f), join(dir, f.replace(/\.js$/, ".mjs")));
-        expect(() => execFileSync(process.execPath, ["--check", join(dir, f.replace(/\.js$/, ".mjs"))], { stdio: "pipe" }), f).not.toThrow();
+      const scripts = readdirSync("site", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".js") && !f.startsWith("vendor"));
+      for (const f of scripts) {
+        copyFileSync(join("site", f), join(dir, f.replace(/[\\/]/g, "-").replace(/\.js$/, ".mjs")));
+        expect(() => execFileSync(process.execPath, ["--check", join(dir, f.replace(/[\\/]/g, "-").replace(/\.js$/, ".mjs"))], { stdio: "pipe" }), f).not.toThrow();
       }
       expect(pathToFileURL(dir).href).toContain("ode-parse-");
     } finally {
@@ -322,7 +328,7 @@ describe("the website", () => {
 
   it("lights the story one word at a time as it scrolls, and back again, with legible dim words", () => {
     const css = readFileSync("site/styles.css", "utf8");
-    const app = readFileSync("site/app.js", "utf8");
+    const app = pageScript();
     // One reading position for the whole paragraph: a timeline per word lit whole lines together.
     expect(css).not.toMatch(/\.words \.w \{[^}]*animation/);
     expect(app).toContain('readingLight($("story"))');
@@ -389,7 +395,7 @@ describe("the website", () => {
   });
 
   it("waits for a new song's cover before breaking the card apart, so the song is not drawn twice", () => {
-    const text = readFileSync("site/app.js", "utf8");
+    const text = pageScript();
     const poll = text.slice(text.indexOf("async function poll()"), text.indexOf('document.addEventListener("visibilitychange"'));
     // A placeholder card (cover pending, or a source briefly unavailable) is waited out, a little at a time and not for long;
     // a song with no cover at all ("none") is final at once.
@@ -564,8 +570,8 @@ describe("the website", () => {
     const refresh = app.slice(app.indexOf("async function refresh("), app.indexOf("/* Live updates:"));
     expect(refresh.indexOf("liquid.dissolve()")).toBeGreaterThan(refresh.indexOf("fetchTheme()"));
     // ...and it overlaps the loading of the new card, and the page waits for both before it changes anything.
-    expect(refresh.indexOf("liquid.dissolve()")).toBeLessThan(refresh.indexOf("preload(url)"));
-    expect(refresh.indexOf("leaving", refresh.indexOf("preload(url)"))).toBeLessThan(refresh.indexOf("paint(theme.palette)"));
+    expect(refresh.indexOf("liquid.dissolve()")).toBeLessThan(refresh.indexOf("once(url)"));
+    expect(refresh.indexOf("leaving", refresh.indexOf("once(url)"))).toBeLessThan(refresh.indexOf("paint(theme.palette)"));
     expect(refresh.indexOf("paint(theme.palette)")).toBeLessThan(refresh.indexOf("swapCard($(id), url)"));
     expect(refresh).toContain("liquid?.restore();");
   });
@@ -668,7 +674,7 @@ describe("the repository's front door", () => {
     // The footer is left alone: its word is measured and built long before it is reached.
     expect(css).not.toMatch(/\.foot[^{]*\{[^}]*content-visibility/);
     // A segmented control in a section that has not been drawn has no size; it is placed when the section gets one.
-    const app = readFileSync("site/app.js", "utf8");
+    const app = pageScript();
     expect(app).toContain("groups.forEach((g) => new ResizeObserver(() => placeSoon(g)).observe(g));");
     // The bar's highlight must switch where it always did: that box now reaches 64px further, so it watches a marker over the
     // section's own box (the same 64px) instead, and only where sections are skipped; elsewhere it watches the section as before.

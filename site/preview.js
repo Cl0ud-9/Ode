@@ -3,37 +3,9 @@
 // visitor's own browser, and only once they reach for the player; the Worker is not involved. The 3D model loads after
 // the page is up; where it cannot run, the button plays all the same.
 
+import { findPreview, norm } from "./apple.js";
 import { calm } from "./calm.js";
 import { trail } from "./trail.js";
-
-const norm = (s) => String(s ?? "").toLowerCase().replace(/\(.*?\)|\[.*?\]| - .*$/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
-
-/** The separate names in an artist credit. A label's "Music" or "Official" on the end is not part of the name. */
-const names = (credit) => String(credit ?? "").split(/,|&| feat\.? | ft\.? | x | and /i)
-  .map((n) => norm(n.trim().replace(/\s+(music|official)$/i, ""))).filter(Boolean);
-
-/** The preview of exactly this song, or null: none is better than someone else's song. */
-export async function findPreview(title, artist) {
-  const wanted = names(artist), first = artist.split(/,|&| feat\.? | ft\.? | x /i)[0].trim();
-  const region = navigator.language?.split("-")[1]?.toUpperCase() || "US";
-  for (const country of new Set([region, "US", "IN"])) {
-    // No "media=music": asked from an iPhone, Apple answers that with a redirect into its Music app, which fetch cannot follow.
-    const q = new URLSearchParams({ term: `${title} ${first}`, entity: "song", limit: "10", country });
-    const res = await fetch(`https://itunes.apple.com/search?${q}`);
-    if (!res.ok) throw new Error(String(res.status));
-    // Whole names only: "Khan" is not "Zaid Khan". Of those that pass, the one sharing most of the credit.
-    const [hit] = (await res.json()).results
-      .filter((s) => s.previewUrl && norm(s.trackName) === norm(title))
-      .map((s) => {
-        const theirs = names(s.artistName), shared = theirs.filter((n) => wanted.includes(n)).length;
-        return { s, shared, ours: theirs.includes(wanted[0]) || wanted.includes(theirs[0]) };
-      })
-      .filter((m) => m.ours)
-      .sort((a, b) => b.shared - a.shared);
-    if (hit) return { url: hit.s.previewUrl, page: hit.s.trackViewUrl, cover: hit.s.artworkUrl100?.replace("100x100bb", "600x600bb") };
-  }
-  return null;
-}
 
 export function preview({ root, card, reduced }) {
   const tracks = root.querySelector(".player-tracks"), flip = root.querySelector(".player-flip");
@@ -101,31 +73,29 @@ export function preview({ root, card, reduced }) {
     };
   }
   let song = { title: "", artist: "" }, art = null, scene = null;
-  const previews = new Map();
   let ctx = null, analyser = null, levels = null, source = null, take = 0, playing = false, began = null, length = 30, bass = 0;
 
   /* ---------- The model ---------- */
 
-  /** Side B lists what was played before: asked for again when the visitor reaches for the tape, at most twice a minute. */
-  let bsides = [], asked = 0;
-  async function flipside() {
-    if (Date.now() - asked < 30_000) return;
-    asked = Date.now();
-    try {
-      const list = (await (await fetch("/api/theme", { cache: "no-store" })).json()).recent ?? [];
-      // One line per song, however its capitals were logged.
-      bsides = [...new Map(list.map((s) => [`${norm(s.title)}|${norm(s.artist)}`, s])).values()];
-      scene?.bside(bsides);
-      // The same lines as buttons, for the keyboard and screen readers: the drawn ones cannot be reached by either.
-      tracks.replaceChildren(...bsides.slice(0, 4).map((s) => {
-        const item = document.createElement("li"), press = document.createElement("button");
-        press.type = "button";
-        press.textContent = `Play ${s.title} by ${s.artist}`;
-        press.addEventListener("click", () => choose(s));
-        item.append(press);
-        return item;
-      }));
-    } catch { /* side B keeps what it had */ }
+  /** Side B lists what was played before. It arrives with the page's colours (/api/theme), so it costs no request of its own. */
+  let bsides = [], sides = "[]";
+  function flipside(list) {
+    // One line per song, however its capitals were logged.
+    const next = [...new Map(list.map((s) => [`${norm(s.title)}|${norm(s.artist)}`, s])).values()];
+    // The same lines again would only take the keyboard's place away from whoever is on one of them.
+    if (JSON.stringify(next) === sides) return;
+    sides = JSON.stringify(next);
+    bsides = next;
+    scene?.bside(bsides);
+    // The same lines as buttons, for the keyboard and screen readers: the drawn ones cannot be reached by either.
+    tracks.replaceChildren(...bsides.slice(0, 4).map((s) => {
+      const item = document.createElement("li"), press = document.createElement("button");
+      press.type = "button";
+      press.textContent = `Play ${s.title} by ${s.artist}`;
+      press.addEventListener("click", () => choose(s));
+      item.append(press);
+      return item;
+    }));
   }
 
   function recolour() {
@@ -144,7 +114,7 @@ export function preview({ root, card, reduced }) {
     if (!src || src === labelled) return;
     labelled = src;
     try {
-      const data = (await (await fetch(src)).text()).match(/<image[^>]+href="(data:image\/(?:jpeg|png|webp);base64,[^"]+)"/)?.[1];
+      const data = (await (await fetch(src, { cache: "force-cache" })).text()).match(/<image[^>]+href="(data:image\/(?:jpeg|png|webp);base64,[^"]+)"/)?.[1];
       // A new colour style draws the card again round the same cover: the tape's print of it stands.
       if (data === sleeve) return;
       let img = null;
@@ -204,7 +174,7 @@ export function preview({ root, card, reduced }) {
       scene.play(playing);
       say();
       recover();
-      flipside();
+      scene.bside(bsides);
       await scene.ready;
       new MutationObserver(() => { recolour(); setTimeout(recolour, 700); }).observe(document.getElementById("palette"), { childList: true, characterData: true, subtree: true });
       matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => setTimeout(recolour, 700));
@@ -382,7 +352,6 @@ export function preview({ root, card, reduced }) {
   const docked = () => !root.classList.contains("lead") && !root.classList.contains("big");
   const small = () => !root.classList.contains("big") && (root.classList.contains("lead") || stage.getBoundingClientRect().width < 260);
   function turnOver() {
-    flipside();
     scene?.flip();
     say();
   }
@@ -393,7 +362,6 @@ export function preview({ root, card, reduced }) {
     // The page behind holds still while the large cassette is over it.
     document.documentElement.classList.toggle("held-page", on);
     size.setAttribute("aria-expanded", String(on));
-    if (on) flipside();
     say();
     draw();
   }
@@ -414,16 +382,13 @@ export function preview({ root, card, reduced }) {
 
   /* ---------- Sound ---------- */
 
-  /** The current song's preview, looked up once. */
-  function lookup(s = song) {
-    if (!s.title) return Promise.resolve(null);
-    const id = key(s);
-    if (!previews.has(id)) {
-      const mine = findPreview(s.title, s.artist);
-      previews.set(id, mine);
-      mine.catch(() => previews.delete(id));
-    }
-    return previews.get(id);
+  /** The current song's preview (looked up once: apple.js keeps it). */
+  const lookup = (s = song) => (s.title ? findPreview(s.title, s.artist) : Promise.resolve(null));
+
+  /** A shake of the head: there is nothing to play. The words alone were easy to miss on the small cassette. */
+  function refuse() {
+    if (reduced) return;
+    box.animate?.([0, -10, 8, -6, 4, 0].map((x) => ({ translate: `${x}px 0` })), { duration: 420, easing: "ease-out" });
   }
 
   /* Printing the cassette afresh holds frames up while it goes to the graphics chip, so it waits for whatever is moving: the
@@ -468,8 +433,13 @@ export function preview({ root, card, reduced }) {
     if (!landed) { relabel(); dress(null); }
     trouble = "";
     ask();
-    ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-    ctx.resume();
+    try {
+      ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+      ctx.resume();
+    } catch {
+      refuse();
+      return stop("No sound in this browser");
+    }
     playing = true;
     root.classList.add("playing", "loading");
     button.setAttribute("aria-pressed", "true");
@@ -478,7 +448,10 @@ export function preview({ root, card, reduced }) {
     try {
       const hit = await lookup(s);
       if (mine !== take) return;
-      if (!hit) return stop("Aw, no preview for this one");
+      if (!hit) {
+        refuse();
+        return stop("Aw, no preview for this one");
+      }
       link.href = hit.page;
       if (picked) cover(s, hit.cover, landed);
       const data = await (await fetch(hit.url)).arrayBuffer();
@@ -513,7 +486,6 @@ export function preview({ root, card, reduced }) {
     enlarge(true);
     if (scene?.side() !== "b") turnOver();
   });
-  root.addEventListener("pointerenter", () => flipside(), { passive: true });
   for (const type of ["pointerenter", "focusin"]) root.addEventListener(type, () => lookup().catch(() => {}), { passive: true });
 
   // A click on the tape plays it; a drag turns it over; in its corner, held still for a moment first, a drag carries it
@@ -605,14 +577,14 @@ export function preview({ root, card, reduced }) {
     place: () => (root.classList.contains("flat") ? button : stage).getBoundingClientRect(),
     /** The song now on the card. A change of song stops the preview of the last one. */
     track(t) {
+      // Left out when the card could not be read: the list from before stands.
+      if (t.recent || t.kind === "idle" || t.kind === "playing") flipside(t.recent ?? []);
       const next = { title: t.title ?? "", artist: t.artist ?? "" };
       if (next.title === song.title && next.artist === song.artist) return;
       song = next;
       // A song picked from side B plays on: only the card's own preview is out of date.
       if (!picked) stop();
       relabel();
-      asked = 0;
-      if (scene) flipside();
     },
   };
 }
