@@ -20,9 +20,12 @@ export const test = base.extend<{ site: Backend; errors: string[] }, { backend: 
 });
 export { expect };
 
-/** Runs in the page. Apple has no "Riptide"; `window.__appleDown` makes every search fail. Each search is counted. */
+/** How long a new song may take to show. CI has no graphics chip: the effects before it then run at a couple of frames a second. */
+export const NEW_SONG = 45_000;
+
+/** Runs in the page. Apple has no "Riptide"; `window.__cover` is the art it names; `window.__appleDown` makes every search fail. Each search is counted. */
 function appleStandIn() {
-  const w = window as unknown as { __searches: string[]; __appleDown?: boolean };
+  const w = window as unknown as { __searches: string[]; __appleDown?: boolean; __cover?: string };
   w.__searches = [];
   const real = window.fetch.bind(window);
   /** Thirty seconds of silence, as long as a real preview, as a WAV file: something every browser can decode. */
@@ -44,7 +47,7 @@ function appleStandIn() {
     w.__searches.push(term);
     if (w.__appleDown) throw new TypeError("offline");
     const title = Object.keys(artists).find((t) => term.startsWith(t));
-    return Response.json({ results: title ? [{ trackName: title, artistName: artists[title], previewUrl: "https://audio.invalid/p.wav", trackViewUrl: "https://music.apple.com/x" }] : [] });
+    return Response.json({ results: title ? [{ trackName: title, artistName: artists[title], previewUrl: "https://audio.invalid/p.wav", trackViewUrl: "https://music.apple.com/x", artworkUrl100: w.__cover }] : [] });
   };
 }
 

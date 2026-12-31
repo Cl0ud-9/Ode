@@ -18,7 +18,7 @@ export function preview({ root, card, reduced }) {
   const stage = root.querySelector(".player-stage");
   const HINT = "Click the tape to play";
   const box = root.querySelector(".dock-box"), size = root.querySelector(".dock-size");
-  let trouble = "", tint = null, watcher = null;
+  let trouble = "", tint = null, sleeveHue = null, watcher = null;
   /** New words pop into a bubble; they do not just swap. */
   function utter(bubble, words) {
     if (bubble.textContent === words) return;
@@ -37,13 +37,27 @@ export function preview({ root, card, reduced }) {
   }
 
   /** A song picked from side B brings its own colours, read off its cover; `null` goes back to the page's. */
-  function dress(colours) {
-    tint = colours;
+  function dress(cover) {
+    sleeveHue = cover;
+    recolour();
+  }
+  /** That cover's colours in the colour style chosen on the page, treated as the card's own are (see src/palette.ts). */
+  function styled({ h, s, real }) {
+    const style = document.querySelector('#style-group [aria-pressed="true"]')?.dataset.style;
+    const [hue, sat, turn] = {
+      tonal: [h, 32, 60], vibrant: [h, 100, 45], expressive: [(h + 240) % 360, Math.max(s, 70), 150],
+      fidelity: [h, Math.min(100, Math.round(real * 1.25)), 45], mono: [h, 0, 45],
+    }[style] ?? [h, s, 45];
+    return {
+      primary: `hsl(${hue}, ${sat}%, 76%)`, deep: `hsl(${hue}, ${sat}%, 24%)`,
+      warm: `hsl(${(hue + turn) % 360}, ${sat}%, 26%)`, ink: `hsl(${hue}, ${sat}%, 12%)`,
+    };
+  }
+  function wear() {
     for (const [name, value] of [["--md-primary", tint?.primary], ["--md-on-primary", tint?.ink]]) {
       if (value) box.style.setProperty(name, value);
       else box.style.removeProperty(name);
     }
-    recolour();
   }
   function coloursOf(img) {
     const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
@@ -67,10 +81,7 @@ export function preview({ root, card, reduced }) {
     // A black-and-white cover gets a quiet blue-grey.
     const grey = best.weight < 1;
     const h = grey ? 225 : Math.round(best.hue / best.weight), s = grey ? 14 : Math.round(Math.max(55, (100 * best.sat) / best.weight));
-    return {
-      primary: `hsl(${h}, ${s}%, 76%)`, deep: `hsl(${h}, ${s}%, 24%)`,
-      warm: `hsl(${(h + 45) % 360}, ${s}%, 26%)`, ink: `hsl(${h}, ${s}%, 12%)`,
-    };
+    return { h, s, real: grey ? s : Math.round((100 * best.sat) / best.weight) };
   }
   let song = { title: "", artist: "" }, art = null, scene = null;
   let ctx = null, analyser = null, levels = null, source = null, take = 0, playing = false, began = null, length = 30, bass = 0;
@@ -99,6 +110,9 @@ export function preview({ root, card, reduced }) {
   }
 
   function recolour() {
+    // Worked out each time: a change of colour style reaches an older song's colours too.
+    tint = sleeveHue && styled(sleeveHue);
+    wear();
     if (tint) return scene?.colours(tint);
     const css = getComputedStyle(document.documentElement), read = (name, was) => css.getPropertyValue(name).trim() || was;
     scene?.colours({

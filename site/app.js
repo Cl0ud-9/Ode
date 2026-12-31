@@ -120,7 +120,8 @@ function place(img, src) {
   if (st) st.want = src;
   if (img.getAttribute("src") === src) return Promise.resolve();
   img.src = src;
-  return img.decode().catch(() => {});
+  // (The page is held still while this is awaited, so it is not waited on for long.)
+  return Promise.race([img.decode().catch(() => {}), new Promise((done) => setTimeout(done, 300))]);
 }
 
 /** The card's palette and song: the owner's when they are live, otherwise the demo's (`probe` asks for the owner). */

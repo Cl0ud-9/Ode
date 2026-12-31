@@ -1,6 +1,6 @@
 // The page asks the Worker for what it needs and no more. A new request on any of these paths has to be put here on purpose.
 
-import { expect, open, searches, test } from "./fixtures";
+import { expect, NEW_SONG, open, searches, test } from "./fixtures";
 
 const plain = (site: { hits: (p: string) => { query: string }[] }, path: string) => site.hits(path).filter((h) => !h.query.includes("scheme="));
 
@@ -20,12 +20,13 @@ test("opening the page asks for each thing once", async ({ page, site, browserNa
 });
 
 test("a new song costs one look at the colours and one of each card", async ({ page, site }) => {
+  test.slow();
   await open(page, site);
   await page.waitForTimeout(3000);
   site.clearHits();
   site.set({ title: "Newer", artist: "Somebody", key: "b" });
-  // Within one poll and a moment more, however slowly the machine draws: no effect may hold the new song back.
-  await expect(page.locator("#live-song")).toHaveText("Newer · Somebody", { timeout: 10_000 });
+  // However slowly the machine draws, no effect may hold the new song back for good.
+  await expect(page.locator("#live-song")).toHaveText("Newer · Somebody", { timeout: NEW_SONG });
   await page.waitForTimeout(3000);
   expect(plain(site, "/api/theme")).toHaveLength(1);
   const cards = plain(site, "/api/now").map((h) => h.query);

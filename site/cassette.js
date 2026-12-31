@@ -169,13 +169,79 @@ export function cassetteScene(host, { reduced }) {
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
     return { c: { width: w, height: h }, g, texture };
   };
+
+  // A change of colour or of song is faded into the living cassette: it goes on turning and playing all the while. The
+  // shell and the labels change first; the waves, notes and sparks that leave it take their new colour a little after.
+  const TURN_MS = 900, PRINT_MS = 800, PARTICLES_AFTER = 600;
+  const shifting = new Map(), printing = new Map();
+  const changing = () => shifting.size > 0 || printing.size > 0;
+  const worthFading = () => !reduced && compiled && visible;
+  const smoothly = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+  /** Turns a colour of the model towards another. */
+  function shift(color, to, after = 0) {
+    if (!worthFading()) {
+      shifting.delete(color);
+      color.copy(to);
+      return;
+    }
+    shifting.set(color, { from: color.clone(), to: to.clone(), at: performance.now() + after });
+  }
+  /** Call before painting a sheet anew. What is on the graphics chip is kept as the old print, and the new painting goes
+      to a texture of its own; the two are mixed until the new one has taken over. */
+  function renew(sheet, after = 0) {
+    if (!worthFading()) return;
+    const old = sheet.texture, next = new T.CanvasTexture(old.image);
+    next.colorSpace = old.colorSpace;
+    next.anisotropy = old.anisotropy;
+    sheet.texture = next;
+    printing.get(sheet)?.old.dispose(); // overtaken part-way: only the newest two are kept
+    const worn = [];
+    scene.traverse((o) => { if (o.material?.map === old) worn.push(o.material); });
+    for (const m of worn) {
+      m.map = next;
+      m.userData.fade.mapWas.value = old;
+      m.userData.fade.was.value = 1;
+    }
+    printing.set(sheet, { old, worn, at: performance.now() + after });
+    wake();
+  }
+  /** Carries every change under way on to `now`. */
+  function blend(now) {
+    const meterTurning = shifting.has(level);
+    for (const [color, s] of shifting) {
+      const k = smoothly((now - s.at) / TURN_MS);
+      color.lerpColors(s.from, s.to, k);
+      if (k === 1) shifting.delete(color);
+    }
+    for (const [sheet, p] of printing) {
+      const k = smoothly((now - p.at) / PRINT_MS);
+      for (const m of p.worn) m.userData.fade.was.value = 1 - k;
+      if (k < 1) continue;
+      for (const m of p.worn) m.userData.fade.mapWas.value = m.map;
+      p.old.dispose();
+      printing.delete(sheet);
+    }
+    if (meterTurning) drawWave(); // standing still, nothing else would draw it again
+  }
+  /** Gives every printed material its second, outgoing, print. */
+  function fadable() {
+    scene.traverse(({ material: m }) => {
+      if (!m?.map || m.userData.fade) return;
+      const fade = (m.userData.fade = { mapWas: { value: m.map }, was: { value: 0 } }), bias = m.userData.bias ?? 0;
+      m.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, fade);
+        shader.fragmentShader = "uniform sampler2D mapWas;\nuniform float was;\n" + shader.fragmentShader.replace("#include <map_fragment>",
+          // The outgoing print is read only while there is one: at rest a pixel costs no more than it did.
+          `vec4 ink = texture2D(map, vMapUv, float(${bias}));
+          if (was > 0.0) ink = mix(ink, texture2D(mapWas, vMapUv, float(${bias})), was);
+          diffuseColor *= ink;`);
+      };
+      m.customProgramCacheKey = () => `ode-fade ${bias}`;
+    });
+  }
   const front = print(1440, 728), back = print(1440, 728);
   // Read a little finer than the graphics card would pick: its own choice leaves small lettering soft.
-  const plate = (texture) => Object.assign(new T.MeshBasicMaterial({ map: texture, transparent: true }), {
-    onBeforeCompile: (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "diffuseColor *= texture2D(map, vMapUv, -0.6);");
-    },
-  });
+  const plate = (texture) => Object.assign(new T.MeshBasicMaterial({ map: texture, transparent: true }), { userData: { bias: -0.6 } });
   const face = add(new T.PlaneGeometry(LABEL.w, LABEL.h), plate(front.texture), 0, LABEL.y, 0.272);
   add(new T.PlaneGeometry(LABEL.w, LABEL.h), plate(back.texture), 0, LABEL.y, -0.256).rotation.y = Math.PI;
 
@@ -280,7 +346,17 @@ export function cassetteScene(host, { reduced }) {
     c.getContext("2d").scale(2, 2); // drawn on a 256 square
     const texture = new T.CanvasTexture(c);
     texture.colorSpace = T.SRGBColorSpace;
-    return { texture, repaint: (colour) => { const g = c.getContext("2d"); g.clearRect(0, 0, 256, 256); draw(g, colour); texture.needsUpdate = true; } };
+    const art = {
+      texture,
+      repaint(colour) {
+        renew(art, PARTICLES_AFTER);
+        const g = c.getContext("2d");
+        g.clearRect(0, 0, 256, 256);
+        draw(g, colour);
+        art.texture.needsUpdate = true;
+      },
+    };
+    return art;
   };
   const rays = drawing((g, colour) => {
     g.fillStyle = colour;
@@ -358,7 +434,9 @@ export function cassetteScene(host, { reduced }) {
     return { art, s };
   });
   function shout() {
-    shouts.forEach(({ art: { g, c, texture } }, i) => {
+    shouts.forEach(({ art: sheet }, i) => {
+      renew(sheet, PARTICLES_AFTER);
+      const { g, c, texture } = sheet;
       g.clearRect(0, 0, c.width, c.height);
       // A jagged burst with the word inked across it.
       g.beginPath();
@@ -557,6 +635,7 @@ export function cassetteScene(host, { reduced }) {
     g.stroke();
   }
   function spray() {
+    renew(paintwork);
     const { g, c, texture } = paintwork, random = scatter(7), cream = "#fff3df";
     const dark = new T.Color(colour.primary).lerp(new T.Color(INK), 0.45).getStyle();
     g.clearRect(0, 0, c.width, c.height);
@@ -601,6 +680,7 @@ export function cassetteScene(host, { reduced }) {
   function edges() {
     const cream = "#fff3df", dark = new T.Color(colour.primary).lerp(new T.Color(INK), 0.45).getStyle();
     // The edges of the shell, seen as it tilts and turns: paint, words between stars, and a zigzag along each curve.
+    for (const sheet of [lidTop, lidFoot, rimShort, byline, tag]) renew(sheet);
     for (const [{ c: e, g: h, texture: skin }, words] of [[lidTop, "ODE MIXTAPE"], [lidFoot, "PLAY IT LOUD"], [rimShort, ""]]) {
       const chance = scatter(23);
       h.clearRect(0, 0, e.width, e.height);
@@ -658,6 +738,7 @@ export function cassetteScene(host, { reduced }) {
 
   /** Prints one face of the label. */
   function paint(sheet) {
+    renew(sheet);
     const { c, g, texture } = sheet, isFront = sheet !== back;
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, c.width, c.height);
@@ -867,6 +948,7 @@ export function cassetteScene(host, { reduced }) {
     g.fill();
   }
 
+  const level = new T.Color("#ffa1a3"); // the lit part of the waveform
   /** The waveform under the reels: its bars move with the music, and light up as far as the preview has got. */
   function drawWave() {
     const { g, c, texture } = meter, bars = 36, edge = 30, gap = (c.width - edge * 2) / bars;
@@ -880,7 +962,7 @@ export function cassetteScene(host, { reduced }) {
       const shape = 0.3 + 0.7 * Math.abs(Math.sin(i * 0.53) * Math.cos(i * 0.17 + 1));
       const live = state.turning && !reduced ? 0.55 + 0.45 * Math.abs(Math.sin(state.time * 7 + i * 1.7)) + state.bass * 0.6 : 1;
       const h = Math.max(8, Math.min(c.height - 14, c.height * 0.72 * shape * live));
-      g.fillStyle = state.turning && (i + 0.5) / bars <= state.played ? colour.primary : "#fff3df";
+      g.fillStyle = state.turning && (i + 0.5) / bars <= state.played ? level.getStyle() : "#fff3df";
       g.beginPath();
       g.roundRect(edge + i * gap + gap * 0.22, (c.height - h) / 2, gap * 0.56, h, gap * 0.28);
       g.fill();
@@ -896,7 +978,7 @@ export function cassetteScene(host, { reduced }) {
     frame = 0;
     if (!compiled) return;
     // Only idling (a slow bob): thirty frames a second is plenty, and half the power.
-    const idle = !state.turning && !state.held && !state.out && !state.apart && Math.abs((state.wanted ? 1 : 0) - state.shown) < 0.01 && Math.abs(state.turn) < 0.05 && Math.abs(state.goal - state.drag) < 0.02 && !state.swing
+    const idle = !changing() && !state.turning && !state.held && !state.out && !state.apart && Math.abs((state.wanted ? 1 : 0) - state.shown) < 0.01 && Math.abs(state.turn) < 0.05 && Math.abs(state.goal - state.drag) < 0.02 && !state.swing
       && Math.abs(state.toYaw - state.yaw) < 0.005 && Math.abs(state.toPitch - state.pitch) < 0.005;
     if (idle && last && now - last < 28) return nap(28 - (now - last));
     // Sitting in its corner while the page scrolls, its bob is not missed, and the graphics chip has the page to draw.
@@ -906,12 +988,7 @@ export function cassetteScene(host, { reduced }) {
     if (last && now - last < 15.5) return wake();
     const dt = Math.min(0.05, (now - (last || now - 16)) / 1000);
     last = now;
-    // Held in its pose while a still of it fades away over it: moving underneath, the two showed as a shaking double
-    // image. Taken hold of, it lets the still go and moves at once.
-    if (veil) {
-      if (!turningOver()) return void (last = 0);
-      drop();
-    }
+    if (changing()) blend(now);
     onFrame?.();
     if (!reduced) state.time += dt;
     const ease = 1 - Math.exp(-dt * 6);
@@ -1015,6 +1092,7 @@ export function cassetteScene(host, { reduced }) {
     if (compiled) renderer.render(scene, camera); // at once: a new size starts blank
     wake();
   };
+  fadable();
   // Printing is the costly part, and several things ask for it at once: each sheet is printed once, one to a frame, so
   // that no single frame carries the whole job. The shaders are then built (off the main thread where the browser can),
   // and only after that is anything drawn.
@@ -1032,45 +1110,6 @@ export function cassetteScene(host, { reduced }) {
     renderer.render(scene, camera);
     for (const o of hidden) o.visible = false;
     renderer.render(scene, camera);
-  }
-  // A change of colour or of song is cross-faded, not swapped. A still of the cassette as it was is laid over it while the
-  // new paint goes on underneath (the prints arrive one at a time), and the still then fades away in one piece.
-  const FADE_MS = 1100, VEIL_MAX_MS = 2500;
-  let veil = null, fading = null, giveUp = 0;
-  const turningOver = () => state.held || Math.abs(state.goal - state.drag) > 0.05;
-  function drop() {
-    if (!veil) return;
-    clearTimeout(giveUp);
-    fading?.cancel();
-    veil.remove();
-    veil = fading = null;
-    wake();
-  }
-  function cover() {
-    // Not while it is being turned over or held (a still would hide the turn), nor where nobody would see it.
-    if (reduced || !compiled || !visible || turningOver()) return;
-    if (veil && !fading) return; // still opaque: it already shows the old look
-    const still = document.createElement("canvas"), g = still.getContext("2d");
-    still.width = canvas.width;
-    still.height = canvas.height;
-    renderer.render(scene, camera); // what was drawn can only be read in the same turn
-    g.drawImage(canvas, 0, 0);
-    if (veil) {
-      // Part-way through the last fade: the still is of what is on screen now.
-      g.globalAlpha = Number(getComputedStyle(veil).opacity);
-      g.drawImage(veil, 0, 0, still.width, still.height);
-    }
-    drop();
-    still.setAttribute("aria-hidden", "true");
-    host.append((veil = still));
-    giveUp = setTimeout(unveil, VEIL_MAX_MS); // never left lying over the cassette
-  }
-  function unveil() {
-    if (!veil || fading) return;
-    clearTimeout(giveUp);
-    renderer.render(scene, camera);
-    fading = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: "ease-in-out", fill: "forwards" });
-    fading.onfinish = drop;
   }
   const faces = () => paint(front), reverse = () => paint(back);
   const everything = () => [faces, reverse, spray, edges, shout, drawWave];
@@ -1091,7 +1130,6 @@ export function cassetteScene(host, { reduced }) {
     if (jobs.size) due = compiled ? later_on() : requestAnimationFrame(work);
     else if (!started) start();
     else if (!visible && compiled) renderer.render(scene, camera);
-    if (!jobs.size && !reprint) unveil(); // everything is printed
     wake();
   }
   async function start() {
@@ -1128,21 +1166,25 @@ export function cassetteScene(host, { reduced }) {
     colours({ primary, deep, warm }) {
       const asked = [primary, deep, warm].join();
       if (asked === worn) return;
-      cover();
       worn = asked;
-      colour = { primary, deep, warm: new T.Color(warm).offsetHSL(0, 0.25, 0.34).getStyle() };
+      // (A grey has no colour to deepen: given some, Monochrome came out pink.)
+      const bright = new T.Color(warm), hsl = bright.getHSL({ h: 0, s: 0, l: 0 });
+      colour = { primary, deep, warm: bright.offsetHSL(0, hsl.s < 0.02 ? 0 : 0.25, 0.34).getStyle() };
       // Cartoon colour is bright: the song's own, lifted.
-      shell.color.set(primary).lerp(new T.Color(deep), 0.32);
-      lip.color.set(warm).lerp(new T.Color(primary), 0.4);
-      pin.color.set(primary);
-      shapeA.color.set(primary);
-      for (const { m } of waves) m.material.color.set(primary);
+      const main = new T.Color(primary);
+      shift(shell.color, main.clone().lerp(new T.Color(deep), 0.32));
+      shift(lip.color, new T.Color(warm).lerp(main, 0.4));
+      shift(pin.color, main);
+      shift(shapeA.color, main);
+      shift(shapeB.color, new T.Color(warm).lerp(main, 0.35));
+      shift(rim.color, main);
+      for (const { m } of waves) shift(m.material.color, main, PARTICLES_AFTER);
+      shift(level, main, PARTICLES_AFTER);
       rays.repaint(primary);
       drawings.forEach((d, i) => d.repaint(i === 2 ? "#fff6d8" : primary));
       bits.forEach((d, i) => d.repaint(["#fff6d8", primary, colour.warm][i]));
-      shapeB.color.set(warm).lerp(new T.Color(primary), 0.35);
-      rim.color.set(primary);
       mark();
+      wake();
       // Tapping through colour styles prints only the one it stops at.
       clearTimeout(reprint);
       const now = performance.now(), tapping = now - recoloured < 1500;
@@ -1154,8 +1196,6 @@ export function cassetteScene(host, { reduced }) {
     },
     label(img, name, by, from = "A") {
       if (img === art && name === title && by === artist && from === printed) return;
-      // (The first print, of the page's own song, is not a change.)
-      if ((art && img !== art) || (title && name !== title)) cover();
       printed = from;
       art = img;
       title = name;
@@ -1179,7 +1219,6 @@ export function cassetteScene(host, { reduced }) {
     /** How far the page has turned it clockwise, in radians (the stylesheet does the turning). */
     roll(angle) {
       if (angle === state.roll) return;
-      drop(); // on its way across the page: it cannot be held still
       state.roll = angle;
       wake();
     },
@@ -1230,7 +1269,6 @@ export function cassetteScene(host, { reduced }) {
     /** How far round it has spun on its way across the page. */
     swing(angle) {
       if (angle === state.swing) return;
-      drop();
       state.swing = angle;
       wake();
     },

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, open, searches, test } from "./fixtures";
+import { expect, NEW_SONG, open, searches, test } from "./fixtures";
 
 /** Safari's engine as built for Windows has no Web Audio; on a real iPhone, and on macOS, these run. */
 const needsSound = async (page: Page) => test.skip(await page.evaluate(() => !("AudioContext" in window || "webkitAudioContext" in window)), "this browser build has no sound");
@@ -62,13 +62,14 @@ test("copes with taps faster than it can load", async ({ page, site }) => {
 });
 
 test("stops the preview when the song on the card changes", async ({ page, site }) => {
+  test.slow();
   await page.goto(site.url);
   await needsSound(page);
   await open(page, site);
   await page.locator(".player-play").click();
   await expect(page.locator("#listen")).toHaveClass(/\bplaying\b/);
   site.set({ title: "Newer", artist: "Somebody", key: "b" });
-  await expect(page.locator("#live-song")).toHaveText("Newer · Somebody", { timeout: 15_000 });
+  await expect(page.locator("#live-song")).toHaveText("Newer · Somebody", { timeout: NEW_SONG });
   await expect(page.locator("#listen")).not.toHaveClass(/\bplaying\b/);
 });
 

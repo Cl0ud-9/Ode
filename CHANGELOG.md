@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 - Colour changes are smooth: a new song cross-fades the whole page slowly, the cassette fades from its old paint to its new, and the card no longer blurs out and back.
 - The song no longer sticks in the top bar of a page that has not been scrolled.
 - On phones the colour styles are evenly sized pills, and the theme names have room in their switch.
+- The cassette keeps turning and playing while its colours change, and the chosen colour style now reaches songs played before as well.
 
 ### Added
 
