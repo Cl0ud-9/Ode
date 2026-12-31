@@ -8,7 +8,7 @@ export function marqueeVelocity() {
   const ribbons = document.querySelector(".ribbons");
   if (!ribbons?.getAnimations || reduced) return;
   let lastY = scrollY, lastT = performance.now(), rate = 1, target = 1, running = false, shown = !("IntersectionObserver" in window);
-  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => (shown = e.isIntersecting), { rootMargin: "20% 0px" }).observe(ribbons);
+  if ("IntersectionObserver" in window) new IntersectionObserver((reports) => (shown = reports[reports.length - 1].isIntersecting), { rootMargin: "20% 0px" }).observe(ribbons);
   // The whole band is leaned, not each word, and the animations are asked for once: either, done on every frame of a
   // scroll, has the browser work the styles out again.
   const bands = [...ribbons.querySelectorAll(".marquee")];

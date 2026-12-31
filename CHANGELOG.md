@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and the versi
 - The website asks for less: a new song's card is fetched once instead of three times, side B no longer has a request of its own, and the cassette and share button share one Apple Music search.
 - A new song is no longer held back by the card's break-apart effect on a slow device (11 seconds was measured in testing).
 - A song with no preview gets a shake of the cassette with its message, and a browser without sound says so instead of raising an error.
+- Colour changes are smooth: a new song cross-fades the whole page slowly, the cassette fades from its old paint to its new, and the card no longer blurs out and back.
+- The song no longer sticks in the top bar of a page that has not been scrolled.
+- On phones the colour styles are evenly sized pills, and the theme names have room in their switch.
 
 ### Added
 

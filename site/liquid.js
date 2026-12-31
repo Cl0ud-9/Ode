@@ -1175,7 +1175,7 @@ export function liquidCard({ hero, card, reduced, onEngage }) {
   // The simulation runs only while the hero is on screen and the tab is in front.
   let onScreen = true;
   const sync = () => engine?.setVisible(onScreen && !document.hidden);
-  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); }).observe(hero);
+  new IntersectionObserver((reports) => { const e = reports[reports.length - 1]; onScreen = e.isIntersecting; sync(); }).observe(hero);
   document.addEventListener("visibilitychange", sync);
 
   /** Rasterises the card's SVG at exactly its on-screen device pixel size (so the canvas card is 1:1 and as crisp as the

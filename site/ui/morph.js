@@ -120,7 +120,8 @@ export function tempoWaves() {
     if (reduced || !("IntersectionObserver" in window)) return;
     let running = false;
     const frame = (t) => { if (!running) { last = 0; return; } draw(t); requestAnimationFrame(frame); };
-    new IntersectionObserver(([e]) => {
+    new IntersectionObserver((reports) => {
+      const e = reports[reports.length - 1];
       const was = running;
       running = e.isIntersecting;
       if (running && !was) requestAnimationFrame(frame);
@@ -129,6 +130,6 @@ export function tempoWaves() {
   // Measuring the rows makes the browser lay their section out, which it leaves undone until the section is near (see
   // content-visibility in styles.css): so the waves are built a screen or so before they are reached, not while the page starts.
   if (!("IntersectionObserver" in window)) { start(); return; }
-  const near = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; near.disconnect(); start(); }, { rootMargin: "1200px 0px" });
+  const near = new IntersectionObserver((reports) => { if (!reports.some((r) => r.isIntersecting)) return; near.disconnect(); start(); }, { rootMargin: "1200px 0px" });
   near.observe($("tempos"));
 }

@@ -906,6 +906,12 @@ export function cassetteScene(host, { reduced }) {
     if (last && now - last < 15.5) return wake();
     const dt = Math.min(0.05, (now - (last || now - 16)) / 1000);
     last = now;
+    // Held in its pose while a still of it fades away over it: moving underneath, the two showed as a shaking double
+    // image. Taken hold of, it lets the still go and moves at once.
+    if (veil) {
+      if (!turningOver()) return void (last = 0);
+      drop();
+    }
     onFrame?.();
     if (!reduced) state.time += dt;
     const ease = 1 - Math.exp(-dt * 6);
@@ -1027,6 +1033,45 @@ export function cassetteScene(host, { reduced }) {
     for (const o of hidden) o.visible = false;
     renderer.render(scene, camera);
   }
+  // A change of colour or of song is cross-faded, not swapped. A still of the cassette as it was is laid over it while the
+  // new paint goes on underneath (the prints arrive one at a time), and the still then fades away in one piece.
+  const FADE_MS = 1100, VEIL_MAX_MS = 2500;
+  let veil = null, fading = null, giveUp = 0;
+  const turningOver = () => state.held || Math.abs(state.goal - state.drag) > 0.05;
+  function drop() {
+    if (!veil) return;
+    clearTimeout(giveUp);
+    fading?.cancel();
+    veil.remove();
+    veil = fading = null;
+    wake();
+  }
+  function cover() {
+    // Not while it is being turned over or held (a still would hide the turn), nor where nobody would see it.
+    if (reduced || !compiled || !visible || turningOver()) return;
+    if (veil && !fading) return; // still opaque: it already shows the old look
+    const still = document.createElement("canvas"), g = still.getContext("2d");
+    still.width = canvas.width;
+    still.height = canvas.height;
+    renderer.render(scene, camera); // what was drawn can only be read in the same turn
+    g.drawImage(canvas, 0, 0);
+    if (veil) {
+      // Part-way through the last fade: the still is of what is on screen now.
+      g.globalAlpha = Number(getComputedStyle(veil).opacity);
+      g.drawImage(veil, 0, 0, still.width, still.height);
+    }
+    drop();
+    still.setAttribute("aria-hidden", "true");
+    host.append((veil = still));
+    giveUp = setTimeout(unveil, VEIL_MAX_MS); // never left lying over the cassette
+  }
+  function unveil() {
+    if (!veil || fading) return;
+    clearTimeout(giveUp);
+    renderer.render(scene, camera);
+    fading = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: "ease-in-out", fill: "forwards" });
+    fading.onfinish = drop;
+  }
   const faces = () => paint(front), reverse = () => paint(back);
   const everything = () => [faces, reverse, spray, edges, shout, drawWave];
   function queue(...which) {
@@ -1046,6 +1091,7 @@ export function cassetteScene(host, { reduced }) {
     if (jobs.size) due = compiled ? later_on() : requestAnimationFrame(work);
     else if (!started) start();
     else if (!visible && compiled) renderer.render(scene, camera);
+    if (!jobs.size && !reprint) unveil(); // everything is printed
     wake();
   }
   async function start() {
@@ -1059,7 +1105,7 @@ export function cassetteScene(host, { reduced }) {
   host.append(canvas);
   new ResizeObserver(resize).observe(host);
   addEventListener("resize", resize); // browser zoom changes the pixel ratio without resizing the box
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) wake(); }).observe(host);
+  new IntersectionObserver((reports) => { const e = reports[reports.length - 1]; visible = e.isIntersecting; if (visible) wake(); }).observe(host);
   resize();
   // The comic face (see the stylesheet). It is given a moment to arrive, so that everything is printed once; arriving
   // later, the lettering is printed again in it.
@@ -1082,6 +1128,7 @@ export function cassetteScene(host, { reduced }) {
     colours({ primary, deep, warm }) {
       const asked = [primary, deep, warm].join();
       if (asked === worn) return;
+      cover();
       worn = asked;
       colour = { primary, deep, warm: new T.Color(warm).offsetHSL(0, 0.25, 0.34).getStyle() };
       // Cartoon colour is bright: the song's own, lifted.
@@ -1100,10 +1147,15 @@ export function cassetteScene(host, { reduced }) {
       clearTimeout(reprint);
       const now = performance.now(), tapping = now - recoloured < 1500;
       recoloured = now;
-      reprint = setTimeout(repaint, !compiled ? 0 : tapping ? TAPPING_MS : RECOLOUR_MS);
+      reprint = setTimeout(() => {
+        reprint = 0;
+        repaint();
+      }, !compiled ? 0 : tapping ? TAPPING_MS : RECOLOUR_MS);
     },
     label(img, name, by, from = "A") {
       if (img === art && name === title && by === artist && from === printed) return;
+      // (The first print, of the page's own song, is not a change.)
+      if ((art && img !== art) || (title && name !== title)) cover();
       printed = from;
       art = img;
       title = name;
@@ -1127,6 +1179,7 @@ export function cassetteScene(host, { reduced }) {
     /** How far the page has turned it clockwise, in radians (the stylesheet does the turning). */
     roll(angle) {
       if (angle === state.roll) return;
+      drop(); // on its way across the page: it cannot be held still
       state.roll = angle;
       wake();
     },
@@ -1177,6 +1230,7 @@ export function cassetteScene(host, { reduced }) {
     /** How far round it has spun on its way across the page. */
     swing(angle) {
       if (angle === state.swing) return;
+      drop();
       state.swing = angle;
       wake();
     },

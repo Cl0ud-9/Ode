@@ -108,9 +108,9 @@ export async function week(section, player, again = true) {
     }
   };
   if (!("IntersectionObserver" in window)) return load();
-  const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) { near.disconnect(); load(); } }, { rootMargin: "700px 0px" });
+  const near = new IntersectionObserver((reports) => { if (reports.some((r) => r.isIntersecting)) { near.disconnect(); load(); } }, { rootMargin: "700px 0px" });
   near.observe(section);
   // The invitation hops once it is properly in view.
-  const seen = new IntersectionObserver(([e]) => { if (e.isIntersecting) { seen.disconnect(); invite.classList.add("hop"); } }, { threshold: 1 });
+  const seen = new IntersectionObserver((reports) => { if (reports.some((r) => r.isIntersecting)) { seen.disconnect(); invite.classList.add("hop"); } }, { threshold: 1 });
   seen.observe(invite);
 }

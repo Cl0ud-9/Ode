@@ -80,7 +80,9 @@ export function bar() {
     });
     // The strip under the bar does not count: a section reached from the nav leaves the hero's last few pixels there, behind the bar, and
     // that took the highlight and the song chip away from a page that was plainly no longer at the top.
-    const top = new IntersectionObserver(([e]) => {
+    // (Several reports can arrive together, on a busy page: only the newest says where the hero is now.)
+    const top = new IntersectionObserver((reports) => {
+      const e = reports[reports.length - 1];
       state.heroOn = e.isIntersecting;
       // (Not while a clicked link holds the highlight: the page is on its way to a section.)
       // (Nor while a section is already in the reading band: scrolling up into Features leaves the hero's last pixels in view, and

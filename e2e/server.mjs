@@ -35,7 +35,7 @@ export async function startServer() {
     if (url.pathname === "/api/key") return send(204, "text/plain", "", { "Cache-Control": "no-store", "X-Ode-State": scene.kind, "X-Ode-Key": scene.key, "X-Ode-Poll": "4000" });
     if (url.pathname === "/api/theme") {
       const { kind, title, artist, key, recent } = scene;
-      return json(200, { user: "tester", kind, ...(title ? { title, artist, album: "" } : {}), ...(recent.length ? { recent } : {}), key, palette: { light: {}, dark: {} } });
+      return json(200, { user: "tester", kind, ...(title ? { title, artist, album: "" } : {}), ...(recent.length ? { recent } : {}), key, palette: scene.palette ?? { light: {}, dark: {} } });
     }
     if (url.pathname === "/api/week") return json(scene.weekStatus, scene.week);
     if (url.pathname === "/api/now") {

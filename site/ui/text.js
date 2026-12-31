@@ -56,7 +56,7 @@ export function readingLight(el) {
   addEventListener("scroll", wake, { passive: true });
   addEventListener("resize", wake, { passive: true });
   // Far from it, its place on the page is not asked for: asking lays out a section the browser was leaving alone.
-  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { near = e.isIntersecting; if (near) wake(); }, { rootMargin: "100% 0px" }).observe(el);
+  if ("IntersectionObserver" in window) new IntersectionObserver((reports) => { const e = reports[reports.length - 1]; near = e.isIntersecting; if (near) wake(); }, { rootMargin: "100% 0px" }).observe(el);
 }
 
 /** Splits a heading into words that rise into view from behind a mask, one after another, when it is first seen.
@@ -85,8 +85,8 @@ export function countUp() {
   const el = $("five");
   if (reduced || !("IntersectionObserver" in window)) return;
   el.textContent = "0";
-  const io = new IntersectionObserver(([e]) => {
-    if (!e.isIntersecting) return;
+  const io = new IntersectionObserver((reports) => {
+    if (!reports.some((r) => r.isIntersecting)) return;
     io.disconnect();
     const t0 = performance.now();
     const step = (t) => {
@@ -128,7 +128,7 @@ export function halftoneMark() {
   const atRest = () => { removeEventListener("scroll", atRest); calm(900).then(go); };
   addEventListener("scroll", atRest, { passive: true });
   if ("IntersectionObserver" in window) {
-    io = new IntersectionObserver(([e]) => e.isIntersecting && go(), { rootMargin: "900px 0px" });
+    io = new IntersectionObserver((reports) => reports.some((r) => r.isIntersecting) && go(), { rootMargin: "900px 0px" });
     io.observe(stage);
   }
   // The script itself is fetched ahead, at idle, so starting it is quick.

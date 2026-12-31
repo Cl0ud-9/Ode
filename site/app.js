@@ -67,7 +67,7 @@ const lookUrl = (style, keyed) => `/api/now?${cardParams(state.theme, style, key
 const preload = (src) => new Promise((done) => { const img = new Image(); img.onload = img.onerror = () => done(src); img.src = src; });
 
 /** Swaps a card image, one card on screen at a time: the old one leaves (a short fade and shrink) while the new one
-    loads, and only then does the new one arrive, springing in from a soft blur. Nothing overlaps, so there is never a
+    loads, and only then does the new one arrive, springing in. Nothing overlaps, so there is never a
     double image, and the panel around it does not move. Asking again mid-swap just changes what arrives. */
 const swaps = new WeakMap();
 /** Tapping through colour styles: each card springs in as it comes, with nothing leaving first. A leaving started over at
@@ -78,7 +78,7 @@ function hurry(img) {
   st.quick = true;
   st.out?.cancel();
 }
-const AWAY = [{ opacity: 1, transform: "none", filter: "blur(0px)" }, { opacity: 0, transform: "scale(0.95)", filter: "blur(6px)" }];
+const AWAY = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.95)" }];
 const ARRIVE = [...AWAY].reverse(), SPRING = { duration: 420, easing: "cubic-bezier(0.34, 1.3, 0.64, 1)" };
 function swapCard(img, src) {
   const st = swaps.get(img) ?? {};
@@ -111,6 +111,16 @@ function swapCard(img, src) {
     st.quick = false;
   })();
   return st.busy;
+}
+
+/** Changes a card on the spot, for a change the whole page is fading over: leaving and arriving again on top of that fade
+    showed as a flicker, with the card gone in between. Resolves once it can be drawn. */
+function place(img, src) {
+  const st = swaps.get(img);
+  if (st) st.want = src;
+  if (img.getAttribute("src") === src) return Promise.resolve();
+  img.src = src;
+  return img.decode().catch(() => {});
 }
 
 /** The card's palette and song: the owner's when they are live, otherwise the demo's (`probe` asks for the owner). */
@@ -161,19 +171,20 @@ function describe(t) {
  * skip a transition (a hidden tab, a busy frame); the change is made regardless, once.
  */
 let fadeRunning = null;
-function crossfade(change) {
+function crossfade(change, song = false) {
   let made = false;
-  const make = () => { if (!made) { made = true; change(); } };
+  const make = () => { if (!made) { made = true; return change(); } };
   if (!document.startViewTransition || reduced) { make(); return { applied: Promise.resolve(), finished: Promise.resolve() }; }
   const root = document.documentElement;
   root.style.setProperty("--bar-room", `${$("bar").offsetHeight}px`);
   root.classList.add("fading");
+  root.classList.toggle("song-fade", song); // a change nobody asked for is made slowly (styles.css)
   let transition;
   try { transition = document.startViewTransition(make); fadeRunning = transition; } catch { make(); root.classList.remove("fading"); return { applied: Promise.resolve(), finished: Promise.resolve() }; }
   // A transition that is skipped (a new tap ends it) rejects its `ready` too; nobody waits on that one, and an unhandled rejection is an error in the console.
   transition.ready.catch(() => undefined);
   const applied = transition.updateCallbackDone.catch(() => undefined);
-  const finished = Promise.race([transition.finished.catch(() => undefined), new Promise((done) => setTimeout(done, 1800))]).then(() => { make(); if (fadeRunning === transition) { fadeRunning = null; root.classList.remove("fading"); } });
+  const finished = Promise.race([transition.finished.catch(() => undefined), new Promise((done) => setTimeout(done, song ? 3000 : 1800))]).then(() => { make(); if (fadeRunning === transition) { fadeRunning = null; root.classList.remove("fading", "song-fade"); } });
   return { applied: Promise.race([applied, new Promise((done) => setTimeout(done, 1200))]).then(make), finished };
 }
 
@@ -184,6 +195,8 @@ function crossfade(change) {
  */
 function passTapsThroughFades() {
   let tap = null;
+  // The picture of the old page does not move with the page: scrolled mid-fade it would lie over it as a double image.
+  for (const type of ["wheel", "touchmove"]) addEventListener(type, () => fadeRunning?.skipTransition(), { passive: true });
   addEventListener("pointerdown", (e) => {
     if (!fadeRunning) return;
     fadeRunning.skipTransition();
@@ -235,6 +248,8 @@ async function refresh({ fade = false } = {}) {
     const song = [theme.title, theme.artist, theme.album].join("\u0000"), look = JSON.stringify(theme.palette);
     const now = Date.now(), turned = refreshed && theme.kind !== state.kind && now - state.kindAt >= FLICKER_MS;
     const quiet = refreshed && song === state.song && look === state.look && !turned;
+    // A new song brings new colours: the page cross-fades into them, slowly, unless it is on the move under a scroll.
+    const drifting = !styled && refreshed && look !== state.look && !document.documentElement.classList.contains("scrolling");
     state.song = song;
     state.look = look;
     // (The state the page opened on counts as long held: it may have been so for hours.)
@@ -271,11 +286,18 @@ async function refresh({ fade = false } = {}) {
       return;
     }
     // A colour style the visitor chose cross-fades the whole page; a new song's colours ease in as before.
-    const fading = fade ? crossfade(() => { paint(theme.palette); describe(theme); }) : null;
+    // Where the page can fade, the new cards go in with the new colours, as one picture fading into the other.
+    const carried = document.startViewTransition && !reduced ? cards : [];
+    const fading = fade || drifting ? crossfade(() => {
+      paint(theme.palette);
+      describe(theme);
+      return Promise.all(carried.map(([id, url]) => place($(id), url)));
+    }, drifting) : null;
     if (fading) await fading.applied;
     else { paint(theme.palette); describe(theme); }
     if (rapid) for (const [id] of cards) hurry($(id));
-    await Promise.all([fading?.finished, ...cards.map(([id, url]) => swapCard($(id), url))]);
+    // (A new song does not wait for its slow fade: the card would be missing for as long.)
+    await Promise.all([drifting ? null : fading?.finished, ...cards.map(([id, url]) => swapCard($(id), url))]);
     if (mine !== refreshSeq) return; // the newer change finishes the rest
     // Further down the page the particle card is out of sight: it is built afterwards, not in the middle of the colour change.
     clearTimeout(liquidLater);
@@ -558,7 +580,7 @@ function wire() {
   });
   // The styles are fetched ahead once the group is near, and again for a hand that arrives later.
   const styles = $("style-group");
-  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => { styleNear = e.isIntersecting; if (styleNear) setTimeout(warmStyles, 600); }, { rootMargin: "700px 0px" }).observe(styles);
+  if ("IntersectionObserver" in window) new IntersectionObserver((reports) => { const e = reports[reports.length - 1]; styleNear = e.isIntersecting; if (styleNear) setTimeout(warmStyles, 600); }, { rootMargin: "700px 0px" }).observe(styles);
   for (const type of ["pointerenter", "focusin", "touchstart"]) styles.addEventListener(type, warmStyles, { passive: true });
   // Colour style: the palette changes, so the colours and both cards are fetched together.
   $("style-group").addEventListener("click", (e) => {

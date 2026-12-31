@@ -151,18 +151,19 @@ describe("the website", () => {
   it("cross-fades the whole page when a colour style is chosen, instead of easing every surface", () => {
     const css = readFileSync("site/styles.css", "utf8");
     // The choice of a style fades the page softly (a View Transition, as the page had before its redesign), over 0.7 s.
-    expect(css).toContain("::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.7s;");
+    expect(css).toContain("::view-transition-old(root) { z-index: 1; animation: fade-off 0.7s");
     expect(app).toContain("refresh({ fade: true }).catch(() => {});");
-    expect(app).toContain("function crossfade(change) {");
+    expect(app).toContain("function crossfade(change, song = false) {");
     expect(app).toContain("document.startViewTransition(make)");
     // Without View Transitions, or under reduced motion, the change is simply made; and it is only ever made once.
     expect(app).toContain("if (!document.startViewTransition || reduced) { make(); return");
-    expect(app).toContain("const make = () => { if (!made) { made = true; change(); } };");
+    expect(app).toContain("const make = () => { if (!made) { made = true; return change(); } };");
     // While the picture of the page fades, the per-element colour fades stand aside.
     expect(css).toContain(".fading { --colour: background-color 0s, color 0s, border-color 0s, fill 0s; }");
-    // A new song's colours are not a visitor's choice: they ease in as before, with no cross-fade.
+    // A new song's colours are not a visitor's choice: they cross-fade too, but slowly.
     const refresh = app.slice(app.indexOf("async function refresh("), app.indexOf("/* Live updates:"));
-    expect(refresh).toContain("const fading = fade ? crossfade(");
+    expect(refresh).toContain("const fading = fade || drifting ? crossfade(");
+    expect(css).toContain(".song-fade::view-transition-old(root) { animation-duration: 1.6s;");
     expect(refresh).toContain("else { paint(theme.palette); describe(theme); }");
   });
 
