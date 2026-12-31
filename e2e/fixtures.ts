@@ -25,12 +25,12 @@ export const NEW_SONG = 45_000;
 
 /** Runs in the page. Apple has no "Riptide"; `window.__cover` is the art it names; `window.__appleDown` makes every search fail. Each search is counted. */
 function appleStandIn() {
-  const w = window as unknown as { __searches: string[]; __appleDown?: boolean; __cover?: string };
+  const w = window as unknown as { __searches: string[]; __appleDown?: boolean; __cover?: string; __previewSeconds?: number };
   w.__searches = [];
   const real = window.fetch.bind(window);
-  /** Thirty seconds of silence, as long as a real preview, as a WAV file: something every browser can decode. */
+  /** Silence, thirty seconds like a real preview unless a test asks for longer, as a WAV file: something every browser can decode. */
   const silence = () => {
-    const rate = 8000, n = rate * 30, view = new DataView(new ArrayBuffer(44 + n * 2));
+    const rate = 8000, n = rate * (w.__previewSeconds ?? 30), view = new DataView(new ArrayBuffer(44 + n * 2));
     const text = (at: number, s: string) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
     text(0, "RIFF"); view.setUint32(4, 36 + n * 2, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true);
     view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
